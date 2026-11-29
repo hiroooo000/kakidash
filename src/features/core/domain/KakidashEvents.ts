@@ -1,8 +1,19 @@
 import { MindMapData } from './MindMapData';
+import { NotificationType } from '../../../shared/kernel/NotificationHandler';
 
 export type KakidashCommandArgs = {
   name: string;
   args?: unknown;
+};
+
+/**
+ * Payload emitted with the `notification` event when user-facing messages are triggered.
+ */
+export type KakidashNotificationPayload = {
+  /** Localized notification text. */
+  message: string;
+  /** Severity level of the notification. */
+  type: NotificationType;
 };
 
 export type KakidashEventMap = {
@@ -15,6 +26,7 @@ export type KakidashEventMap = {
   'model:load': MindMapData;
   'model:change': void; // Generic change event
   command: KakidashCommandArgs; // Command Execution Event
+  notification: KakidashNotificationPayload; // User-facing notification event
 };
 
 /**

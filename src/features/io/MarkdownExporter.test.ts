@@ -216,4 +216,41 @@ describe('MarkdownExporter', () => {
       ],
     });
   });
+
+  it('should notify localized error via notificationHandler on save failure without calling window.alert', async () => {
+    const alertSpy = vi.fn();
+    vi.stubGlobal('alert', alertSpy);
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockShowSaveFilePicker.mockRejectedValue(new Error('Disk full'));
+
+    const root = createNode('root', 'Root Topic', null, true);
+    const mindMap = new MindMap(root);
+
+    const enHandler = { notify: vi.fn(), confirm: vi.fn() };
+    const enExporter = new MarkdownExporter({ notificationHandler: enHandler, locale: 'en' });
+    await enExporter.export(mindMap);
+    expect(enHandler.notify).toHaveBeenCalledWith('Failed to save file.', 'error');
+
+    const jaHandler = { notify: vi.fn(), confirm: vi.fn() };
+    const jaExporter = new MarkdownExporter({ notificationHandler: jaHandler, locale: 'ja' });
+    await jaExporter.export(mindMap);
+    expect(jaHandler.notify).toHaveBeenCalledWith('ファイルの保存に失敗しました。', 'error');
+
+    expect(alertSpy).not.toHaveBeenCalled();
+    consoleSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('should not notify when save dialog is aborted (AbortError)', async () => {
+    const abortError = new Error('Aborted');
+    abortError.name = 'AbortError';
+    mockShowSaveFilePicker.mockRejectedValue(abortError);
+
+    const notificationHandler = { notify: vi.fn(), confirm: vi.fn() };
+    const exporter = new MarkdownExporter({ notificationHandler, locale: 'en' });
+    const mindMap = new MindMap(createNode('root', 'Root Topic', null, true));
+
+    await exporter.export(mindMap);
+    expect(notificationHandler.notify).not.toHaveBeenCalled();
+  });
 });
