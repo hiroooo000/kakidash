@@ -16,3 +16,33 @@ export type KakidashEventMap = {
   'model:change': void; // Generic change event
   command: KakidashCommandArgs; // Command Execution Event
 };
+
+/**
+ * Event bus interface for emitting and subscribing to Kakidash domain events.
+ */
+export interface IMindMapEventBus {
+  /**
+   * Emits an event with the specified payload.
+   * @param event Event name.
+   * @param payload Event payload.
+   */
+  emit<K extends keyof KakidashEventMap>(event: K, payload: KakidashEventMap[K]): void;
+  /**
+   * Subscribes to an event.
+   * @param event Event name.
+   * @param handler Listener callback.
+   */
+  on<K extends keyof KakidashEventMap>(
+    event: K,
+    handler: (payload: KakidashEventMap[K]) => void,
+  ): void;
+  /**
+   * Unsubscribes from an event.
+   * @param event Event name.
+   * @param handler Listener callback.
+   */
+  off<K extends keyof KakidashEventMap>(
+    event: K,
+    handler: (payload: KakidashEventMap[K]) => void,
+  ): void;
+}

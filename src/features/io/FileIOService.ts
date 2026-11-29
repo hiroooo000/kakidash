@@ -1,22 +1,28 @@
-import { MindMap } from './../../features/core/domain/MindMap';
-import { Renderer } from './../../presentation/components/Renderer';
-import { IMindMapEventBus } from './../../presentation/logic/MindMapController';
-import { FileHandler } from './../../shared/kernel/FileHandler';
+import { MindMap } from '../core/domain/MindMap';
+import { IMindMapEventBus } from '../core/domain/KakidashEvents';
+import { FileHandler } from '../../shared/kernel/FileHandler';
 import { ImageExporter } from './ImageExporter';
 import { MarkdownExporter } from './MarkdownExporter';
 import { XMindImporter } from './XMindImporter';
-import { MindMapData } from './../../features/core/domain/MindMapData';
+import { MindMapData } from '../core/domain/MindMapData';
+
+/**
+ * Minimal container interface required by FileIOService for image exports.
+ */
+export interface ExportContainer {
+  container: HTMLElement;
+}
 
 export interface FileIOServiceDependencies {
   mindMap: MindMap;
-  renderer: Renderer;
+  renderer: ExportContainer;
   eventBus: IMindMapEventBus;
   fileHandler?: FileHandler;
 }
 
 export class FileIOService {
   private mindMap: MindMap;
-  private renderer: Renderer;
+  private renderer: ExportContainer;
   private eventBus: IMindMapEventBus;
   private fileHandler?: FileHandler;
 

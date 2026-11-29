@@ -166,7 +166,8 @@ src/
 │   │   ├── components/   # StyleEditor
 │   │   ├── registry/     # ThemeRegistry
 │   │   └── resources/    # Presets
-│   └── export_import/ # エクスポート・インポート機能
+│   └── io/               # エクスポート・インポート機能
+│       ├── FileIOService
 │       ├── ImageExporter
 │       ├── MarkdownExporter
 │       └── XMindImporter
@@ -200,8 +201,9 @@ src/
 - **Components**: `StyleEditor`。
 - **Registry**: `ThemeRegistry` (テーマの適用管理)。
 
-#### Export/Import Feature (`src/features/export_import`)
+#### Export/Import Feature (`src/features/io`)
 外部フォーマットとの入出力機能です。
+- `FileIOService`: 確認処理やエクスポーター/インポーターの呼び出しを制御する高レベルサービス。
 - `XMindImporter`: XMindファイルのインポート。
 - `ImageExporter`: SVG/PNGエクスポート。
 - `MarkdownExporter`: Markdownエクスポート。

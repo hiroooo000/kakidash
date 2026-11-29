@@ -64,7 +64,7 @@ module.exports = {
             comment: 'Domain layer (including Core Domain) must not depend on Application, Infrastructure, or Presentation layers, or other Features.',
             from: { path: '^(src/domain|src/features/core/domain)' },
             to: {
-                path: '^(src/application|src/infrastructure|src/presentation|src/features/theme|src/features/export_import)',
+                path: '^(src/application|src/infrastructure|src/presentation|src/features/theme|src/features/io)',
             },
         },
         {
@@ -73,7 +73,16 @@ module.exports = {
             comment: 'Core Feature should not depend on other features (Theme, Export).',
             from: { path: '^src/features/core' },
             to: {
-                path: '^(src/features/theme|src/features/export_import)',
+                path: '^(src/features/theme|src/features/io)',
+            },
+        },
+        {
+            name: 'feature-io-no-dep-on-pres',
+            severity: 'error',
+            comment: 'IO Feature must not depend on Presentation layer.',
+            from: { path: '^src/features/io' },
+            to: {
+                path: '^src/presentation',
             },
         },
         {
@@ -91,7 +100,6 @@ module.exports = {
             comment: 'Presentation layer must not depend on Infrastructure layer directly.',
             from: {
                 path: '^src/presentation',
-                pathNot: 'src/presentation/logic/MindMapController.ts', // TODO: Fix this violation in Phase 3/5
             },
             to: {
                 path: '^src/infrastructure',

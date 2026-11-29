@@ -9,7 +9,7 @@ import { Direction } from '../types/InteractionOptions';
 import { LayoutMode } from '../../features/core/domain/LayoutMode';
 import { LayoutSwitcher } from './LayoutSwitcher';
 import { MindMapData, Theme } from '../../features/core/domain/MindMapData';
-import { KakidashEventMap } from '../../features/core/domain/KakidashEvents';
+import { IMindMapEventBus } from '../../features/core/domain/KakidashEvents';
 import { MindMapStyles } from '../../features/theme/domain/MindMapStyles';
 import { StyleAction } from '../../features/theme/domain/StyleAction';
 import { CommandPalette, CustomCommand } from '../components/CommandPalette';
@@ -26,17 +26,7 @@ import { LegacyDataMigrationHelper } from '../../features/io/helpers/LegacyDataM
 import { ImageStore } from '../../features/core/application/ImageStore';
 import { ImageProcessingService } from '../../features/core/application/ImageProcessingService';
 
-export interface IMindMapEventBus {
-  emit<K extends keyof KakidashEventMap>(event: K, payload: KakidashEventMap[K]): void;
-  on<K extends keyof KakidashEventMap>(
-    event: K,
-    handler: (payload: KakidashEventMap[K]) => void,
-  ): void;
-  off<K extends keyof KakidashEventMap>(
-    event: K,
-    handler: (payload: KakidashEventMap[K]) => void,
-  ): void;
-}
+export type { IMindMapEventBus } from '../../features/core/domain/KakidashEvents';
 
 /**
  * Dependencies required to construct a MindMapController.
