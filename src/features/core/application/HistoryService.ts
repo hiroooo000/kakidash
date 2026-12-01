@@ -1,10 +1,17 @@
 import { MindMapData } from '../domain/MindMapData';
-import { HistoryManager } from './HistoryManager';
+import { DEFAULT_MAX_HISTORY_SIZE, HistoryManager } from './HistoryManager';
 
+/**
+ * Application service managing undo/redo snapshots of `MindMapData`.
+ */
 export class HistoryService {
   private historyManager: HistoryManager<MindMapData>;
 
-  constructor(maxHistorySize: number = 10) {
+  /**
+   * Creates a new `HistoryService`.
+   * @param maxHistorySize Maximum number of undo/redo states to retain. Defaults to `100`.
+   */
+  constructor(maxHistorySize: number = DEFAULT_MAX_HISTORY_SIZE) {
     this.historyManager = new HistoryManager<MindMapData>(maxHistorySize);
   }
 

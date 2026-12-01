@@ -157,4 +157,44 @@ describe('Kakidash Constructor Options', () => {
     await expect(importPromise).resolves.toBeNull();
     kakidash.destroy();
   });
+
+  it('should retain more than 10 history states by default and support full undo/redo', () => {
+    const kakidash = new Kakidash(container);
+    const rootId = kakidash.getRootId();
+
+    for (let i = 1; i <= 15; i++) {
+      kakidash.addNode(rootId, `Node ${i}`);
+    }
+    expect(kakidash.getRoot().children).toHaveLength(15);
+
+    for (let i = 0; i < 15; i++) {
+      kakidash.undo();
+    }
+    expect(kakidash.getRoot().children).toHaveLength(0);
+
+    for (let i = 0; i < 15; i++) {
+      kakidash.redo();
+    }
+    expect(kakidash.getRoot().children).toHaveLength(15);
+
+    kakidash.destroy();
+  });
+
+  it('should respect maxHistorySize constructor option', () => {
+    const kakidash = new Kakidash(container, { maxHistorySize: 3 });
+    const rootId = kakidash.getRootId();
+
+    for (let i = 1; i <= 5; i++) {
+      kakidash.addNode(rootId, `Node ${i}`);
+    }
+    expect(kakidash.getRoot().children).toHaveLength(5);
+
+    // Undo 5 times, but only the last 3 changes should be undone
+    for (let i = 0; i < 5; i++) {
+      kakidash.undo();
+    }
+    expect(kakidash.getRoot().children).toHaveLength(2);
+
+    kakidash.destroy();
+  });
 });
