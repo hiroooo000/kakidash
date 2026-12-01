@@ -1,10 +1,11 @@
 import { Renderer } from './Renderer';
 import { MindMap } from '../../features/core/domain/MindMap';
 import { ThemeRegistry } from '../../features/theme/registry/ThemeRegistry';
+import { ThemeDefinition } from '../../features/theme/domain/Theme';
 import { Node } from '../../features/core/domain/Node';
 import { LayoutMode } from '../../features/core/domain/LayoutMode';
 import { SVG_ICONS } from '../../features/theme/resources/Icons';
-import { LayoutResult } from '../layout/LayoutTypes';
+import { ConnectionLayout, LayoutResult } from '../layout/LayoutTypes';
 
 export interface SvgRendererOptions {
   onImageZoom?: (active: boolean) => void;
@@ -12,6 +13,24 @@ export interface SvgRendererOptions {
   getImage?: (ref: string) => string | undefined;
 }
 
+interface RenderedNodeCache {
+  kind: 'image' | 'text';
+  topic: string;
+  icon: string | undefined;
+  imageSource: string | undefined;
+  imageWidth: number | undefined;
+  imageHeight: number | undefined;
+  effectiveMaxWidth: number | undefined;
+  isRoot: boolean;
+  imgElement?: HTMLImageElement;
+  iconElement?: Element;
+  textSpan?: HTMLSpanElement;
+}
+
+/**
+ * Renders the mind map using an SVG connection layer and a positioned HTML node layer,
+ * reusing existing DOM and SVG elements across renders via differential updates.
+ */
 export class SvgRenderer implements Renderer {
   container: HTMLElement;
   svg: SVGSVGElement;
@@ -20,6 +39,9 @@ export class SvgRenderer implements Renderer {
   maxWidth: number = -1;
   private measureCache: Map<string, { width: number; height: number }> = new Map();
   private nodeElementMap: Map<string, HTMLElement> = new Map();
+  private nodeRenderCache: Map<string, RenderedNodeCache> = new Map();
+  private connectionElementMap: Map<string, SVGPathElement> = new Map();
+  private toggleButtonMap: Map<string, HTMLDivElement> = new Map();
   private previousSelectedIds: Set<string> = new Set();
   private mindMap?: MindMap;
 
@@ -57,6 +79,10 @@ export class SvgRenderer implements Renderer {
     this.options = options;
   }
 
+  /**
+   * Differentially updates SVG connections, node DOM elements, and fold toggle buttons
+   * from the calculated layout result, reusing existing elements whenever possible.
+   */
   renderFromLayout(
     layout: LayoutResult,
     mindMap: MindMap,
@@ -64,24 +90,20 @@ export class SvgRenderer implements Renderer {
     layoutMode: LayoutMode = 'Right',
   ): void {
     this.mindMap = mindMap;
-    // Clear previous render
-    this.svg.innerHTML = '';
-    this.nodeContainer.innerHTML = '';
     this.measureCache.clear();
-    this.nodeElementMap.clear();
-    this.previousSelectedIds.clear();
 
-    // Render connections first (bottom layer)
-    layout.connections.forEach((conn) => {
-      const targetNode = mindMap.findNode(conn.toNodeId);
-      const color = targetNode ? this.getThemeColor(targetNode, mindMap) : '#ccc';
-      this.drawConnection(conn.fromX, conn.fromY, conn.toX, conn.toY, color, mindMap.theme);
-    });
+    // Update connections first (bottom layer)
+    this.syncConnections(layout.connections, mindMap);
 
-    // Render nodes
-    layout.nodes.forEach((nodeLayout) => {
+    // Track active nodes and toggle buttons to prune removed elements
+    const activeNodeIds = new Set<string>();
+    const activeToggleKeys = new Set<string>();
+
+    // Render or update visible nodes
+    for (const nodeLayout of layout.nodes) {
       const node = mindMap.findNode(nodeLayout.nodeId);
       if (node) {
+        activeNodeIds.add(node.id);
         this.renderNodeElement(
           node,
           nodeLayout.x,
@@ -91,11 +113,29 @@ export class SvgRenderer implements Renderer {
           selectedNodeIds,
           layoutMode,
           mindMap,
+          activeToggleKeys,
         );
       }
-    });
+    }
 
-    // Sync previous selection state for future delta updates (Bug Fix)
+    // Remove deleted or folded node DOM elements
+    for (const [nodeId, el] of this.nodeElementMap.entries()) {
+      if (!activeNodeIds.has(nodeId)) {
+        this.removeElement(el, this.nodeContainer);
+        this.nodeElementMap.delete(nodeId);
+        this.nodeRenderCache.delete(nodeId);
+      }
+    }
+
+    // Remove stale fold toggle buttons
+    for (const [key, btn] of this.toggleButtonMap.entries()) {
+      if (!activeToggleKeys.has(key)) {
+        this.removeElement(btn, this.nodeContainer);
+        this.toggleButtonMap.delete(key);
+      }
+    }
+
+    // Sync previous selection state for future delta updates
     this.previousSelectedIds = new Set(selectedNodeIds);
   }
 
@@ -107,10 +147,8 @@ export class SvgRenderer implements Renderer {
 
   private getThemeColor(node: Node, mindMap: MindMap): string {
     const currentTheme = ThemeRegistry.getInstance().getCurrentTheme();
-    // Default fallback
 
     if (currentTheme.getColor) {
-      // ... existing colorful logic adapted
       if (node.isRoot) return '#333';
 
       // Find the direct child of root that is an ancestor of this node (or is this node)
@@ -127,7 +165,6 @@ export class SvgRenderer implements Renderer {
       const index = rootChildren.findIndex((c) => c.id === current.id);
 
       if (index !== -1) {
-        // console.log(`[getThemeColor] node=${node.topic}, index=${index}, depth=${depth}`);
         return currentTheme.getColor(index, depth);
       }
     }
@@ -145,23 +182,125 @@ export class SvgRenderer implements Renderer {
     selectedNodeIds: Set<string>,
     layoutMode: LayoutMode,
     mindMap: MindMap,
+    activeToggleKeys?: Set<string>,
   ): void {
+    this.mindMap = mindMap;
     const isRoot = node.isRoot;
     const currentTheme = ThemeRegistry.getInstance().getCurrentTheme();
-    const el = document.createElement('div');
-    el.dataset.id = node.id;
 
-    // Ensure absolute positioning
-    el.style.position = 'absolute';
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
+    const existingEl = this.nodeElementMap.get(node.id);
+    const isReused = existingEl !== undefined && existingEl.parentNode === this.nodeContainer;
+    const el = isReused ? existingEl : document.createElement('div');
+    const existingCache = isReused ? this.nodeRenderCache.get(node.id) : undefined;
+
+    if (!isReused) {
+      el.dataset.id = node.id;
+      this.nodeContainer.appendChild(el);
+      this.nodeElementMap.set(node.id, el);
+    }
 
     const imageSource = node.thumbnail || node.image;
+    const updatedCache = this.syncNodeContent(el, node, imageSource, existingCache);
+    this.nodeRenderCache.set(node.id, updatedCache);
+
+    this.applyNodeStyles(el, node, selectedNodeIds, currentTheme, mindMap);
+
+    let finalX = x;
+    if (direction === 'left' && !isRoot) {
+      finalX = x - nodeWidth;
+    } else if (isRoot) {
+      finalX = x - nodeWidth / 2;
+    }
+
+    el.style.left = `${finalX}px`;
+    el.style.top = `${y}px`;
+    el.style.transform = 'translate(0, -50%)'; // Vertically centered on Y
+    el.style.zIndex = '10';
+    el.style.cursor = 'default';
+    el.style.userSelect = 'none';
+
+    this.syncToggleButtons(node, finalX, y, nodeWidth, direction, layoutMode, activeToggleKeys);
+  }
+
+  private syncNodeContent(
+    el: HTMLElement,
+    node: Node,
+    imageSource: string | undefined,
+    existingCache: RenderedNodeCache | undefined,
+  ): RenderedNodeCache {
+    const kind: 'image' | 'text' = imageSource ? 'image' : 'text';
+    const needsRebuild = !existingCache || existingCache.kind !== kind;
+
+    if (needsRebuild) {
+      if (existingCache) {
+        this.clearChildren(el);
+      }
+      el.style.display = '';
+      el.style.alignItems = '';
+      el.style.justifyContent = '';
+      el.style.maxWidth = '';
+      el.style.width = '';
+    }
+
     if (imageSource) {
-      // Image Node
-      const img = document.createElement('img');
+      return this.syncImageNodeContent(
+        el,
+        node,
+        imageSource,
+        needsRebuild ? undefined : existingCache,
+      );
+    }
+
+    return this.syncTextNodeContent(el, node, needsRebuild ? undefined : existingCache);
+  }
+
+  private syncImageNodeContent(
+    el: HTMLElement,
+    node: Node,
+    imageSource: string,
+    cache: RenderedNodeCache | undefined,
+  ): RenderedNodeCache {
+    let img: HTMLImageElement;
+    if (!cache || !cache.imgElement) {
+      img = document.createElement('img');
+      img.style.display = 'block';
+      el.appendChild(img);
+
+      const zoomBtn = document.createElement('div');
+      zoomBtn.appendChild(this.createZoomIconSvg());
+      zoomBtn.style.position = 'absolute';
+      zoomBtn.style.bottom = '5px';
+      zoomBtn.style.right = '5px';
+      zoomBtn.style.backgroundColor = 'var(--vscode-editor-background, rgba(255, 255, 255, 0.9))';
+      zoomBtn.style.borderRadius = '50%';
+      zoomBtn.style.width = '24px';
+      zoomBtn.style.height = '24px';
+      zoomBtn.style.display = 'flex';
+      zoomBtn.style.justifyContent = 'center';
+      zoomBtn.style.alignItems = 'center';
+      zoomBtn.style.cursor = 'pointer';
+      zoomBtn.title = 'Zoom Image';
+      zoomBtn.style.boxShadow = '0 1px 3px rgba(0,0,0,0.2)';
+      el.appendChild(zoomBtn);
+
+      zoomBtn.addEventListener('click', (e) => {
+        e.stopPropagation(); // Prevent selection
+        this.zoomNode(node.id);
+      });
+    } else {
+      img = cache.imgElement;
+    }
+
+    if (!cache || cache.imageSource !== imageSource) {
       img.src = imageSource;
+    }
+
+    const nextWidth = node.imageSize?.width;
+    const nextHeight = node.imageSize?.height;
+    if (!cache || cache.imageWidth !== nextWidth || cache.imageHeight !== nextHeight) {
       if (node.imageSize) {
+        img.style.maxWidth = '';
+        img.style.maxHeight = '';
         if (node.imageSize.width > 150) {
           img.style.width = '150px';
           const ratio = 150 / node.imageSize.width;
@@ -171,101 +310,70 @@ export class SvgRenderer implements Renderer {
           img.style.height = `${node.imageSize.height}px`;
         }
       } else {
+        img.style.width = '';
+        img.style.height = '';
         img.style.maxWidth = '150px';
         img.style.maxHeight = '150px';
       }
-      img.style.display = 'block';
-      el.appendChild(img);
+    }
 
-      // Zoom overlay/button
-      const zoomBtn = document.createElement('div');
-      // Lucide 'zoom-in' icon
-      zoomBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--vscode-icon-foreground, #333)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>`;
-      zoomBtn.style.position = 'absolute';
-      zoomBtn.style.bottom = '5px';
-      zoomBtn.style.right = '5px';
-      zoomBtn.style.backgroundColor = 'var(--vscode-editor-background, rgba(255, 255, 255, 0.9))'; // Slightly more opaque
-      zoomBtn.style.borderRadius = '50%';
-      zoomBtn.style.width = '24px';
-      zoomBtn.style.height = '24px';
-      zoomBtn.style.display = 'flex';
-      zoomBtn.style.justifyContent = 'center';
-      zoomBtn.style.alignItems = 'center';
-      zoomBtn.style.cursor = 'pointer';
-      zoomBtn.title = 'Zoom Image';
-      zoomBtn.style.boxShadow = '0 1px 3px rgba(0,0,0,0.2)'; // Add subtle shadow for depth
-      el.appendChild(zoomBtn);
+    return {
+      kind: 'image',
+      topic: node.topic,
+      icon: node.icon,
+      imageSource,
+      imageWidth: nextWidth,
+      imageHeight: nextHeight,
+      effectiveMaxWidth: undefined,
+      isRoot: node.isRoot,
+      imgElement: img,
+    };
+  }
 
-      zoomBtn.addEventListener('click', (e) => {
-        e.stopPropagation(); // Prevent selection
-        let displayData = imageSource;
-        if (node.imageRef && this.options.getImage) {
-          const fullData = this.options.getImage(node.imageRef);
-          if (fullData) displayData = fullData;
-        }
-        this.showImageModal(displayData);
-      });
+  private syncTextNodeContent(
+    el: HTMLElement,
+    node: Node,
+    cache: RenderedNodeCache | undefined,
+  ): RenderedNodeCache {
+    el.style.display = 'flex';
+    el.style.alignItems = 'center';
+    el.style.justifyContent = node.isRoot ? 'center' : 'flex-start';
 
-      el.style.padding = '5px'; // Less padding for images
-    } else {
-      // Text Node
-      el.style.display = 'flex';
-      el.style.alignItems = 'center';
-      el.style.justifyContent = node.isRoot ? 'center' : 'flex-start';
+    let iconElement = cache?.iconElement;
+    let textSpan = cache?.textSpan;
 
+    if (!cache || !textSpan) {
+      textSpan = document.createElement('span');
       if (node.icon) {
-        const svgData = SVG_ICONS[node.icon];
-        if (svgData) {
-          const svgIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-          svgIcon.setAttribute('viewBox', svgData.viewBox);
-          svgIcon.setAttribute('width', '20');
-          svgIcon.setAttribute('height', '20');
-          svgIcon.style.width = '20px';
-          svgIcon.style.height = '20px';
-          svgIcon.style.marginRight = '8px'; // Increased margin for left alignment feel
-          svgIcon.style.flexShrink = '0';
-          svgIcon.innerHTML = svgData.path;
-          el.appendChild(svgIcon);
-        } else {
-          // Fallback for emojis or legacy icons
-          const iconSpan = document.createElement('span');
-          iconSpan.textContent = node.icon;
-          iconSpan.style.marginRight = '6px';
-          iconSpan.style.fontSize = '1.2em';
-          el.appendChild(iconSpan);
+        iconElement = this.createIconElement(node.icon);
+        el.appendChild(iconElement);
+      }
+      this.populateTextSpan(textSpan, node.topic);
+      el.appendChild(textSpan);
+    } else {
+      if (cache.icon !== node.icon) {
+        if (iconElement) {
+          this.removeElement(iconElement, el);
+          iconElement = undefined;
+        }
+        if (node.icon) {
+          iconElement = this.createIconElement(node.icon);
+          if (typeof el.insertBefore === 'function') {
+            el.insertBefore(iconElement, textSpan);
+          } else {
+            el.appendChild(iconElement);
+          }
         }
       }
+      if (cache.topic !== node.topic) {
+        this.populateTextSpan(textSpan, node.topic);
+      }
+    }
 
-      const textSpan = document.createElement('span');
-      const urlRegex = /(https?:\/\/[^\s]+)/g;
-      const parts = node.topic.split(urlRegex);
+    const effectiveMaxWidth =
+      node.presentation.customWidth ?? (this.maxWidth !== -1 ? this.maxWidth : undefined);
 
-      parts.forEach((part) => {
-        if (part.match(urlRegex)) {
-          const a = document.createElement('a');
-          a.href = part;
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-          a.textContent = part;
-          a.style.color = '#3498DB'; // Link color
-          a.style.textDecoration = 'underline';
-          a.style.cursor = 'pointer';
-
-          // Stop propagation of click to prevent node selection when clicking link
-          a.addEventListener('mousedown', (e) => e.stopPropagation());
-          a.addEventListener('click', (e) => e.stopPropagation());
-
-          textSpan.appendChild(a);
-        } else {
-          textSpan.appendChild(document.createTextNode(part));
-        }
-      });
-
-      el.appendChild(textSpan);
-
-      const effectiveMaxWidth =
-        node.presentation.customWidth ?? (this.maxWidth !== -1 ? this.maxWidth : undefined);
-
+    if (!cache || cache.effectiveMaxWidth !== effectiveMaxWidth) {
       if (effectiveMaxWidth !== undefined) {
         textSpan.style.whiteSpace = 'pre-wrap';
         textSpan.style.wordWrap = 'break-word';
@@ -275,60 +383,161 @@ export class SvgRenderer implements Renderer {
         el.style.width = 'max-content';
       } else {
         textSpan.style.whiteSpace = 'pre';
+        textSpan.style.wordWrap = '';
+        textSpan.style.overflowWrap = '';
+        textSpan.style.minWidth = '';
+        el.style.maxWidth = '';
+        el.style.width = '';
       }
     }
 
+    return {
+      kind: 'text',
+      topic: node.topic,
+      icon: node.icon,
+      imageSource: undefined,
+      imageWidth: undefined,
+      imageHeight: undefined,
+      effectiveMaxWidth,
+      isRoot: node.isRoot,
+      iconElement,
+      textSpan,
+    };
+  }
+
+  private createZoomIconSvg(): SVGSVGElement {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', '16');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'var(--vscode-icon-foreground, #333)');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+
+    const circle = document.createElementNS(ns, 'circle');
+    circle.setAttribute('cx', '11');
+    circle.setAttribute('cy', '11');
+    circle.setAttribute('r', '8');
+    svg.appendChild(circle);
+
+    const lines: Array<[string, string, string, string]> = [
+      ['21', '21', '16.65', '16.65'],
+      ['11', '8', '11', '14'],
+      ['8', '11', '14', '11'],
+    ];
+    for (const [x1, y1, x2, y2] of lines) {
+      const line = document.createElementNS(ns, 'line');
+      line.setAttribute('x1', x1);
+      line.setAttribute('y1', y1);
+      line.setAttribute('x2', x2);
+      line.setAttribute('y2', y2);
+      svg.appendChild(line);
+    }
+    return svg;
+  }
+
+  private createIconElement(icon: string): Element {
+    const svgData = SVG_ICONS[icon];
+    if (svgData) {
+      const svgIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svgIcon.setAttribute('viewBox', svgData.viewBox);
+      svgIcon.setAttribute('width', '20');
+      svgIcon.setAttribute('height', '20');
+      svgIcon.style.width = '20px';
+      svgIcon.style.height = '20px';
+      svgIcon.style.marginRight = '8px'; // Increased margin for left alignment feel
+      svgIcon.style.flexShrink = '0';
+
+      if (typeof DOMParser !== 'undefined' && typeof document.importNode === 'function') {
+        const doc = new DOMParser().parseFromString(
+          `<svg xmlns="http://www.w3.org/2000/svg">${svgData.path}</svg>`,
+          'image/svg+xml',
+        );
+        Array.from(doc.documentElement.childNodes).forEach((child) => {
+          svgIcon.appendChild(document.importNode(child, true));
+        });
+      }
+      return svgIcon;
+    }
+
+    // Fallback for emojis or legacy icons
+    const iconSpan = document.createElement('span');
+    iconSpan.textContent = icon;
+    iconSpan.style.marginRight = '6px';
+    iconSpan.style.fontSize = '1.2em';
+    return iconSpan;
+  }
+
+  private populateTextSpan(textSpan: HTMLSpanElement, topic: string): void {
+    this.clearChildren(textSpan);
+    const urlRegex = /(https?:\/\/[^\s]+)/g;
+    const parts = topic.split(urlRegex);
+
+    parts.forEach((part) => {
+      if (part.match(urlRegex)) {
+        const a = document.createElement('a');
+        a.href = part;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = part;
+        a.style.color = '#3498DB'; // Link color
+        a.style.textDecoration = 'underline';
+        a.style.cursor = 'pointer';
+
+        // Stop propagation of click to prevent node selection when clicking link
+        a.addEventListener('mousedown', (e) => e.stopPropagation());
+        a.addEventListener('click', (e) => e.stopPropagation());
+
+        textSpan.appendChild(a);
+      } else {
+        textSpan.appendChild(document.createTextNode(part));
+      }
+    });
+  }
+
+  private applyNodeStyles(
+    el: HTMLElement,
+    node: Node,
+    selectedNodeIds: Set<string>,
+    currentTheme: ThemeDefinition,
+    mindMap: MindMap,
+  ): void {
     el.className = 'mindmap-node';
     el.style.position = 'absolute';
     el.style.touchAction = 'none'; // Prevent browser native pan/scroll to allow PointerEvents on mobile
+    el.style.padding = node.image ? '5px' : '8px 12px';
+    el.style.color = '';
+    el.style.border = '';
+    el.style.backgroundColor = '';
 
-    // Initial styling to measure
-    el.style.padding = '8px 12px';
-    if (node.image) el.style.padding = '5px';
-
-    // Setting color
-    // Setting color
     if (currentTheme.name === 'custom') {
-      if (node.isRoot) {
-        el.style.color = 'var(--mindmap-root-color, var(--vscode-editor-foreground, black))';
-      } else {
-        el.style.color = 'var(--mindmap-child-color, var(--vscode-editor-foreground, black))';
-      }
+      el.style.color = node.isRoot
+        ? 'var(--mindmap-root-color, var(--vscode-editor-foreground, black))'
+        : 'var(--mindmap-child-color, var(--vscode-editor-foreground, black))';
     } else {
-      if (node.isRoot) {
-        el.style.color = 'var(--mindmap-root-color)';
-      } else {
-        el.style.color = 'var(--mindmap-child-color)';
-      }
+      el.style.color = node.isRoot ? 'var(--mindmap-root-color)' : 'var(--mindmap-child-color)';
     }
-
-    // Theme-based Border
-    // WE NOW RELY ON CSS VARIABLES SET BY ThemeRegistry
-    // But for specific logic like "Simple theme has no border", the CSS variable should handle it (border: none).
-    // The only exception is dynamic colorful border.
 
     const themeColor = this.getThemeColor(node, mindMap);
     el.style.setProperty('--node-color', themeColor);
 
     if (currentTheme.name === 'colorful') {
-      // Colorful theme specific overrides (dynamic color)
       if (node.isRoot) {
         el.style.border = '2px solid var(--vscode-editor-foreground, #333)';
       } else {
-        // Direct assignment to ensure color is applied even if CSS variables have issues
         el.style.border = `2px solid ${themeColor}`;
       }
     } else if (currentTheme.name === 'custom') {
-      // Custom
       if (node.isRoot) {
         const defaultRootBorder = '2px solid var(--vscode-editor-foreground, #333)';
         el.style.border = `var(--mindmap-root-border, ${defaultRootBorder})`;
       } else {
-        el.style.border = `var(--mindmap-child-border, 1px solid #ccc)`;
+        el.style.border = 'var(--mindmap-child-border, 1px solid #ccc)';
       }
     } else {
-      // Default / Simple / Dark
-      // Use CSS variables
       if (node.isRoot) {
         el.style.border = 'var(--mindmap-root-border)';
       } else {
@@ -343,96 +552,81 @@ export class SvgRenderer implements Renderer {
       if (currentTheme.name !== 'custom') {
         el.style.border = '2px solid var(--vscode-editor-foreground, #333)';
       }
+    } else {
+      el.style.fontSize = '';
+      el.style.fontWeight = '';
     }
 
-    // Apply custom styles
+    // Apply or reset custom styles
     if (node.style.color) el.style.color = node.style.color;
     if (node.style.fontSize) el.style.fontSize = node.style.fontSize;
     if (node.style.fontWeight) el.style.fontWeight = node.style.fontWeight;
-    if (node.style.fontStyle) el.style.fontStyle = node.style.fontStyle;
-    if (node.style.textDecoration) el.style.textDecoration = node.style.textDecoration;
+    el.style.fontStyle = node.style.fontStyle ?? '';
+    el.style.textDecoration = node.style.textDecoration ?? '';
 
     // Background handling
     if (node.style.background) {
       el.style.backgroundColor = node.style.background;
     } else if (currentTheme.name === 'custom') {
-      // Custom variable fallbacks
-      if (node.isRoot) {
-        el.style.backgroundColor = `var(--mindmap-root-background, var(--vscode-editor-background, white))`;
-      } else {
-        el.style.backgroundColor = `var(--mindmap-child-background, var(--vscode-editor-background, white))`;
-      }
+      el.style.backgroundColor = node.isRoot
+        ? 'var(--mindmap-root-background, var(--vscode-editor-background, white))'
+        : 'var(--mindmap-child-background, var(--vscode-editor-background, white))';
+    } else if (node.isRoot) {
+      el.style.backgroundColor = 'var(--mindmap-root-background)';
     } else {
-      // Standard themes via Registry variables
-      if (node.isRoot) {
-        el.style.backgroundColor = 'var(--mindmap-root-background)';
-      } else {
-        // For colorful, ensure we have a white/opaque background so it looks like a box
-        const fallbackBg =
-          currentTheme.name === 'colorful' ? 'var(--vscode-editor-background, white)' : 'inherit';
-        el.style.backgroundColor = `var(--mindmap-child-background, ${fallbackBg})`;
-      }
+      const fallbackBg =
+        currentTheme.name === 'colorful' ? 'var(--vscode-editor-background, white)' : 'inherit';
+      el.style.backgroundColor = `var(--mindmap-child-background, ${fallbackBg})`;
     }
-
-    let finalX = x;
-    if (direction === 'left' && !isRoot) {
-      finalX = x - nodeWidth;
-    } else if (isRoot) {
-      // Center root on X
-      // If we assume X passed in is center, then finalX = X - width/2
-      // But in original code x=50.
-      // Let's assume passed X is the 'connection point' from parent.
-      // Root has no parent. Let's assume X is center of screen if passed from render().
-      // If render passes 0, maybe we shift it?
-      // render passes 0. Let's make root absolute center?
-      // The pan/zoom handles the view. Let's place root at 0,0 and expand.
-      // Then 0,0 is center of root.
-      finalX = x - nodeWidth / 2;
-    }
-
-    el.style.left = `${finalX}px`;
-    el.style.top = `${y}px`;
-    el.style.transform = 'translate(0, -50%)'; // Vertically centered on Y
-
-    el.style.zIndex = '10';
-    el.style.cursor = 'default';
-    el.style.userSelect = 'none';
 
     if (selectedNodeIds.has(node.id)) {
-      // Use outline for selection to preserve theme border
       el.style.outline = '2px solid var(--vscode-focusBorder, #007bff)';
       el.style.boxShadow = '0 0 5px var(--vscode-focusBorder, rgba(0, 123, 255, 0.5))';
       el.dataset.selected = 'true';
-      // Do not overwrite border
+    } else {
+      el.style.outline = '';
+      el.style.boxShadow = '';
+      delete el.dataset.selected;
+    }
+  }
+
+  private syncToggleButtons(
+    node: Node,
+    finalX: number,
+    y: number,
+    nodeWidth: number,
+    direction: 'left' | 'right',
+    layoutMode: LayoutMode,
+    activeToggleKeys?: Set<string>,
+  ): void {
+    if (node.children.length === 0 || !this.options.onToggleFold) return;
+
+    const targets: Array<{ side: 'left' | 'right'; x: number }> = [];
+    if (node.isRoot && layoutMode === 'Both') {
+      targets.push({ side: 'right', x: finalX + nodeWidth });
+      targets.push({ side: 'left', x: finalX });
+    } else {
+      let isRightSide = direction === 'right';
+      if (node.isRoot) {
+        isRightSide = layoutMode !== 'Left';
+      }
+      targets.push({
+        side: isRightSide ? 'right' : 'left',
+        x: isRightSide ? finalX + nodeWidth : finalX,
+      });
     }
 
-    this.nodeContainer.appendChild(el);
-    this.nodeElementMap.set(node.id, el);
+    for (const target of targets) {
+      const key = `${node.id}:${target.side}`;
+      activeToggleKeys?.add(key);
 
-    if (node.children.length === 0) return;
-
-    // Toggle Fold Button
-    if (this.options.onToggleFold) {
-      const positions: number[] = [];
-
-      if (isRoot && layoutMode === 'Both') {
-        // Both sides
-        positions.push(finalX + nodeWidth); // Right
-        positions.push(finalX); // Left
+      const existingBtn = this.toggleButtonMap.get(key);
+      let toggleBtn: HTMLDivElement;
+      if (existingBtn && existingBtn.parentNode === this.nodeContainer) {
+        toggleBtn = existingBtn;
       } else {
-        // Single side
-        let isRightSide = direction === 'right';
-        if (isRoot) {
-          if (layoutMode === 'Left') isRightSide = false;
-          else isRightSide = true; // Right
-        }
-        positions.push(isRightSide ? finalX + nodeWidth : finalX);
-      }
-
-      positions.forEach((btnX) => {
-        const toggleBtn = document.createElement('div');
+        toggleBtn = document.createElement('div');
         toggleBtn.className = 'mindmap-toggle-btn';
-        toggleBtn.innerHTML = node.presentation.isFolded ? '+' : '-';
         toggleBtn.style.position = 'absolute';
         toggleBtn.style.width = '16px';
         toggleBtn.style.height = '16px';
@@ -446,12 +640,7 @@ export class SvgRenderer implements Renderer {
         toggleBtn.style.cursor = 'pointer';
         toggleBtn.style.zIndex = '11';
         toggleBtn.style.userSelect = 'none';
-
-        // Adjust position to sit squarely on the edge (center of button on the border line)
-        const edgeOffset = 0;
-        toggleBtn.style.left = `${btnX + edgeOffset}px`;
-        toggleBtn.style.top = `${y}px`;
-        toggleBtn.style.transform = `translate(-50%, -50%)`;
+        toggleBtn.style.transform = 'translate(-50%, -50%)';
 
         toggleBtn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -459,7 +648,15 @@ export class SvgRenderer implements Renderer {
         });
 
         this.nodeContainer.appendChild(toggleBtn);
-      });
+        this.toggleButtonMap.set(key, toggleBtn);
+      }
+
+      const nextText = node.presentation.isFolded ? '+' : '-';
+      if (toggleBtn.textContent !== nextText) {
+        toggleBtn.textContent = nextText;
+      }
+      toggleBtn.style.left = `${target.x}px`;
+      toggleBtn.style.top = `${y}px`;
     }
   }
 
@@ -535,18 +732,7 @@ export class SvgRenderer implements Renderer {
       textSpan.style.whiteSpace = 'pre';
     }
     el.style.padding = '8px 12px';
-    // Remove static border assignment here as we do it below based on theme
-    // el.style.border = '1px solid var(--vscode-editorGroup-border, #ccc)';
 
-    // Ensure it has a width constraint if we want wrapping behavior similar to render?
-    // Actually, in renderNode we don't constrain width (it expands).
-    // But if we want it to wrap we might need a max-width?
-    // For now, let's assume it expands naturally or follows some CSS rule if 'mindmap-node' has it.
-    // The reported issue is about height not being accounted for.
-
-    // Copy-pasted border logic to match renderNode
-    // Measurement logic needs similar updates
-    // For brevity, using simpler approach or copying the logic:
     const mTheme = ThemeRegistry.getInstance().getCurrentTheme();
     const mThemeColor = mindMap ? this.getThemeColor(node, mindMap) : '#ccc';
     el.style.setProperty('--node-color', mThemeColor);
@@ -559,9 +745,9 @@ export class SvgRenderer implements Renderer {
       }
     } else if (mTheme.name === 'custom') {
       if (node.isRoot) {
-        el.style.border = `var(--mindmap-root-border, 2px solid #333)`;
+        el.style.border = 'var(--mindmap-root-border, 2px solid #333)';
       } else {
-        el.style.border = `var(--mindmap-child-border, 1px solid #ccc)`;
+        el.style.border = 'var(--mindmap-child-border, 1px solid #ccc)';
       }
     } else {
       if (node.isRoot) {
@@ -597,52 +783,97 @@ export class SvgRenderer implements Renderer {
     return result;
   }
 
-  private drawConnection(
+  private syncConnections(connections: ConnectionLayout[], mindMap: MindMap): void {
+    const activeConnectionIds = new Set<string>();
+    const currentTheme = ThemeRegistry.getInstance().getCurrentTheme();
+
+    for (const conn of connections) {
+      activeConnectionIds.add(conn.toNodeId);
+      const targetNode = mindMap.findNode(conn.toNodeId);
+      const color = targetNode ? this.getThemeColor(targetNode, mindMap) : '#ccc';
+      this.upsertConnection(
+        conn.toNodeId,
+        conn.fromX,
+        conn.fromY,
+        conn.toX,
+        conn.toY,
+        color,
+        mindMap.theme,
+        currentTheme,
+      );
+    }
+
+    for (const [toNodeId, path] of this.connectionElementMap.entries()) {
+      if (!activeConnectionIds.has(toNodeId)) {
+        this.removeElement(path, this.svg);
+        this.connectionElementMap.delete(toNodeId);
+      }
+    }
+  }
+
+  private clearChildren(el: Element): void {
+    if (typeof el.replaceChildren === 'function') {
+      el.replaceChildren();
+    } else {
+      el.textContent = '';
+    }
+  }
+
+  private removeElement(el: Element, fallbackParent?: Element): void {
+    if (typeof el.remove === 'function') {
+      el.remove();
+    } else if (el.parentNode && typeof el.parentNode.removeChild === 'function') {
+      el.parentNode.removeChild(el);
+    } else if (fallbackParent && typeof fallbackParent.removeChild === 'function') {
+      fallbackParent.removeChild(el);
+    }
+  }
+
+  private upsertConnection(
+    toNodeId: string,
     x1: number,
     y1: number,
     x2: number,
     y2: number,
     color: string = '#ccc',
     theme: string = 'default',
+    currentTheme: ThemeDefinition = ThemeRegistry.getInstance().getCurrentTheme(),
   ): void {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    const existingPath = this.connectionElementMap.get(toNodeId);
+    let path: SVGPathElement;
+    if (existingPath && existingPath.parentNode === this.svg) {
+      path = existingPath;
+    } else {
+      path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke-width', '2');
+      this.svg.appendChild(path);
+      this.connectionElementMap.set(toNodeId, path);
+    }
 
     // Bezier curve
     const c1x = x1 + (x2 - x1) / 2;
     const c2x = x1 + (x2 - x1) / 2;
-
     const d = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
-
-    path.setAttribute('d', d);
-
-    if (theme === 'custom') {
-      // Use style.stroke to allow CSS variable override for Custom theme
-      path.style.stroke = `var(--mindmap-connection-color, ${color})`;
-    } else {
-      // Use ThemeRegistry variable
-      path.style.stroke = 'var(--mindmap-connection-color, #ccc)';
-      // But wait, getThemeColor returns specific color for colorful or dynamic.
-      // If color arg is passed, we should use it if it differs from default?
-      // getThemeColor returns var(--node-color) for colorful? No, it returns hex.
-      // If color is passed and it is a hex (not var), we should use it.
-      // For 'colorful', color is dynamic.
-
-      const currentTheme = ThemeRegistry.getInstance().getCurrentTheme();
-      if (currentTheme.name === 'colorful' || theme === 'colorful') {
-        path.setAttribute('stroke', color);
-        path.style.stroke = color;
-      } else {
-        path.style.stroke = 'var(--mindmap-connection-color)';
-        // Set attribute as fallback for some SVG renderers
-        const fallbackColor = currentTheme.styles?.connection?.color || color;
-        path.setAttribute('stroke', fallbackColor);
-      }
+    if (typeof path.getAttribute !== 'function' || path.getAttribute('d') !== d) {
+      path.setAttribute('d', d);
     }
 
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke-width', '2');
-
-    this.svg.appendChild(path);
+    if (theme === 'custom') {
+      // Clear explicit stroke attribute so CSS variable override applies cleanly
+      if (typeof path.removeAttribute === 'function') {
+        path.removeAttribute('stroke');
+      }
+      path.style.stroke = `var(--mindmap-connection-color, ${color})`;
+    } else if (currentTheme.name === 'colorful' || theme === 'colorful') {
+      path.setAttribute('stroke', color);
+      path.style.stroke = color;
+    } else {
+      path.style.stroke = 'var(--mindmap-connection-color)';
+      // Set attribute as fallback for some SVG renderers
+      const fallbackColor = currentTheme.styles?.connection?.color || color;
+      path.setAttribute('stroke', fallbackColor);
+    }
   }
 
   public zoomNode(nodeId: string): void {
