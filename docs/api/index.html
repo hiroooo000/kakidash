@@ -130,10 +130,12 @@ Master the shortcuts and expand your mind map at the speed of thought.</p>
 <ul>
 <li><strong><code>new Kakidash(container: HTMLElement, options?: KakidashOptions)</code></strong>: Creates a new instance.
 <ul>
-<li><code>options.locale</code>: Language for the help modal and other UI elements ('en' | 'ja').</li>
+<li><code>options.locale</code>: Language for the help modal, notifications, and dialogs ('en' | 'ja').</li>
 <li><code>options.shortcuts</code>: Custom keyboard shortcuts.</li>
 <li><code>options.maxNodeWidth</code>: Maximum width for text nodes in pixels (Default: <code>300</code>, <code>-1</code> for unlimited).</li>
 <li><code>options.customStyles</code>: Initial custom styles.</li>
+<li><code>options.fileHandler</code>: Optional handler to override browser file import/export APIs.</li>
+<li><code>options.notificationHandler</code>: Optional handler (<code>{ notify?, confirm? }</code>) to override built-in non-blocking toast notifications and confirmation modals.</li>
 <li><code>options.disabledCommandPaletteFeatures</code>: Features to disable in the command palette ('search' | 'icon' | 'import' | 'export').</li>
 </ul>
 </li>
@@ -207,6 +209,11 @@ Master the shortcuts and expand your mind map at the speed of thought.</p>
 <td><code>model:change</code></td>
 <td><code>void</code></td>
 <td>Fired when the data model changes.</td>
+</tr>
+<tr>
+<td><code>notification</code></td>
+<td><code>{ message: string; type: 'info' | 'warning' | 'error' }</code></td>
+<td>Fired when a user-facing notification is triggered.</td>
 </tr>
 </tbody>
 </table>

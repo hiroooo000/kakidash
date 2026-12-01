@@ -1,8 +1,31 @@
 import { MindMap } from '../../features/core/domain/MindMap';
 import { Node } from '../../features/core/domain/Node';
 import { FileHandler } from '../../shared/kernel/FileHandler';
+import { Locale, NotificationHandler } from '../../shared/kernel/NotificationHandler';
+import { getMessage } from '../../shared/i18n/messages';
+
+/**
+ * Options for configuring `MarkdownExporter`.
+ */
+export interface MarkdownExporterOptions {
+  /** Notification handler used to report export failures. */
+  notificationHandler?: NotificationHandler;
+  /** Locale for localized error messages (`'en'` or `'ja'`). */
+  locale?: Locale;
+}
 
 export class MarkdownExporter {
+  private notificationHandler?: NotificationHandler;
+  private locale: Locale;
+
+  /**
+   * Creates a new `MarkdownExporter`.
+   * @param options Optional notification handler and locale settings.
+   */
+  constructor(options: MarkdownExporterOptions = {}) {
+    this.notificationHandler = options.notificationHandler;
+    this.locale = options.locale ?? 'en';
+  }
   public async export(mindMap: MindMap, fileHandler?: FileHandler): Promise<void> {
     const markdown = this.generateMarkdown(mindMap);
     const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
@@ -78,7 +101,10 @@ export class MarkdownExporter {
     } catch (error) {
       if ((error as Error).name !== 'AbortError') {
         console.error('Failed to save file:', error);
-        alert('Failed to save file.');
+        await this.notificationHandler?.notify(
+          getMessage(this.locale, 'exportMarkdownFailed'),
+          'error',
+        );
       }
     }
   }

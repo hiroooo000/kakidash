@@ -1,5 +1,17 @@
 import { FileHandler } from '../../shared/kernel/FileHandler';
+import { Locale, NotificationHandler } from '../../shared/kernel/NotificationHandler';
+import { getMessage } from '../../shared/i18n/messages';
 import { SvgGenerator } from './SvgGenerator';
+
+/**
+ * Options for configuring `ImageExporter`.
+ */
+export interface ImageExporterOptions {
+  /** Notification handler used to report export failures. */
+  notificationHandler?: NotificationHandler;
+  /** Locale for localized error messages (`'en'` or `'ja'`). */
+  locale?: Locale;
+}
 
 // Local declaration for File System Access API to avoid compilation errors
 interface FileSystemFileHandle {
@@ -20,6 +32,18 @@ declare global {
 }
 
 export class ImageExporter {
+  private notificationHandler?: NotificationHandler;
+  private locale: Locale;
+
+  /**
+   * Creates a new `ImageExporter`.
+   * @param options Optional notification handler and locale settings.
+   */
+  constructor(options: ImageExporterOptions = {}) {
+    this.notificationHandler = options.notificationHandler;
+    this.locale = options.locale ?? 'en';
+  }
+
   public async exportToSvg(container: HTMLElement, fileHandler?: FileHandler): Promise<void> {
     try {
       const generator = new SvgGenerator();
@@ -34,7 +58,7 @@ export class ImageExporter {
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
         console.error('Failed to export SVG:', e);
-        alert('Failed to export SVG.');
+        await this.notificationHandler?.notify(getMessage(this.locale, 'exportSvgFailed'), 'error');
       }
     }
   }
@@ -86,7 +110,7 @@ export class ImageExporter {
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
         console.error('Failed to export PNG:', e);
-        alert('Failed to export PNG.');
+        await this.notificationHandler?.notify(getMessage(this.locale, 'exportPngFailed'), 'error');
       }
     }
   }

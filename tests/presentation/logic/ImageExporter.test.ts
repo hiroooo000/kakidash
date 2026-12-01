@@ -160,15 +160,60 @@ describe('ImageExporter', () => {
     expect(consoleSpy).not.toHaveBeenCalled(); // Should handle gracefully
   });
 
-  it('handles missing content layers gracefully', async () => {
+  it('handles missing content layers gracefully without calling window.alert', async () => {
+    const notificationHandler = {
+      notify: vi.fn(),
+      confirm: vi.fn().mockResolvedValue(true),
+    };
+    const localizedExporter = new ImageExporter({ notificationHandler, locale: 'en' });
     container.innerHTML = ''; // Empty container
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await exporter.exportToSvg(container);
+    await localizedExporter.exportToSvg(container);
 
     expect(consoleSpy).toHaveBeenCalled();
-    expect(alertSpy).toHaveBeenCalled();
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(notificationHandler.notify).toHaveBeenCalledWith('Failed to export SVG.', 'error');
+  });
+
+  it('notifies localized Japanese error messages on SVG and PNG export failure', async () => {
+    const notificationHandler = {
+      notify: vi.fn(),
+      confirm: vi.fn().mockResolvedValue(true),
+    };
+    const jaExporter = new ImageExporter({ notificationHandler, locale: 'ja' });
+    container.innerHTML = '';
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await jaExporter.exportToSvg(container);
+    expect(notificationHandler.notify).toHaveBeenCalledWith(
+      'SVGのエクスポートに失敗しました。',
+      'error',
+    );
+
+    await jaExporter.exportToPng(container);
+    expect(notificationHandler.notify).toHaveBeenCalledWith(
+      'PNGのエクスポートに失敗しました。',
+      'error',
+    );
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not notify when user aborts save dialog (AbortError)', async () => {
+    const notificationHandler = {
+      notify: vi.fn(),
+      confirm: vi.fn().mockResolvedValue(true),
+    };
+    const localizedExporter = new ImageExporter({ notificationHandler, locale: 'en' });
+    const abortError = new Error('User cancelled');
+    abortError.name = 'AbortError';
+    showSaveFilePickerMock.mockRejectedValue(abortError);
+
+    await localizedExporter.exportToSvg(container);
+
+    expect(notificationHandler.notify).not.toHaveBeenCalled();
   });
 
   it('falls back to anchor download when showSaveFilePicker is not supported', async () => {

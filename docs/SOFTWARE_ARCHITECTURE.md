@@ -172,7 +172,8 @@ src/
 │       ├── MarkdownExporter
 │       └── XMindImporter
 ├── shared/           # Shared Kernel
-│   ├── kernel/       # Pure utilities (IdGenerator, FileHandler)
+│   ├── kernel/       # Pure utilities (IdGenerator, FileHandler, NotificationHandler)
+│   ├── i18n/         # Localized message catalog (messages)
 │   └── infrastructure/ # Shared infrastructure (CryptoIdGenerator, EventEmitter)
 ├── presentation/     # Application-wide UI integration
 │   ├── components/   # Shared UI components (Renderer, CommandPalette)
@@ -212,7 +213,8 @@ Input/Output functionality with external formats.
 ### 3.2 Shared Kernel (`src/shared`)
 
 Common components referenced by all features.
-- **Kernel**: `IdGenerator` (Interface), `FileHandler` (Interface).
+- **Kernel**: `IdGenerator` (Interface), `FileHandler` (Interface), `NotificationHandler` (Interface).
+- **i18n**: `messages` (`getMessage` for `'en' | 'ja'`).
 - **Infrastructure**: `CryptoIdGenerator` (Impl), `TypedEventEmitter` (Impl).
 
 ### 3.3 Presentation Layer (`src/presentation`)
@@ -237,6 +239,7 @@ Integrates features and provides the user interface.
     - **DOM Caching**: Uses `nodeElementMap` to cache node DOM elements for O(1) access.
     - **Delta Updates**: Separates full re-renders from selection updates. Selection changes only modify the styles/attributes of affected elements without rebuilding the DOM.
   - **CommandPalette**: Command user interface.
+  - **ModalNotificationHandler**: Built-in non-blocking confirmation modal and toast notification UI implementing `NotificationHandler`.
 
 ## 4. Major Processing Sequence
 

@@ -39,7 +39,15 @@ export type { Direction } from './presentation/types/InteractionOptions';
 export type { NodeStyle } from './features/core/domain/Node';
 export { Node } from './features/core/domain/Node';
 import { FileHandler } from './shared/kernel/FileHandler';
+import { Locale, NotificationHandler, NotificationType } from './shared/kernel/NotificationHandler';
+import { ModalNotificationHandler } from './presentation/components/ModalNotificationHandler';
 export type { FileHandler } from './shared/kernel/FileHandler';
+export type {
+  Locale,
+  NotificationHandler,
+  NotificationType,
+} from './shared/kernel/NotificationHandler';
+export type { KakidashNotificationPayload } from './features/core/domain/KakidashEvents';
 export { TypedEventEmitter } from './shared/infrastructure/EventEmitter';
 export { SvgGenerator } from './features/io/SvgGenerator';
 export { XMindImporter } from './features/io/XMindImporter';
@@ -63,9 +71,15 @@ export interface KakidashOptions {
    */
   fileHandler?: FileHandler;
   /**
-   * Locale for UI text (help modal, etc.). Defaults to 'en'.
+   * Optional handler for user notifications and confirmation dialogs.
+   * Allows host environments (e.g., VS Code Webview) to override built-in modals.
+   * Omitted methods fall back to the built-in non-blocking modal/toast UI.
    */
-  locale?: 'en' | 'ja';
+  notificationHandler?: Partial<NotificationHandler>;
+  /**
+   * Locale for UI text (help modal, notifications, etc.). Defaults to `'en'` (or `'ja'` if browser language starts with `'ja'`).
+   */
+  locale?: Locale;
   /**
    * Features to disable in the command palette.
    */
@@ -80,6 +94,7 @@ export interface KakidashOptions {
  */
 export class Kakidash extends TypedEventEmitter<KakidashEventMap> {
   private mindMap: MindMap;
+  private defaultNotificationHandler: ModalNotificationHandler;
   public controller: MindMapController;
   public interactionOrchestrator: InteractionOrchestrator;
   public commandBus: CommandBus;
@@ -128,12 +143,13 @@ export class Kakidash extends TypedEventEmitter<KakidashEventMap> {
       getImage: (ref) => this.controller.getImage(ref),
     });
 
-    let defaultLocale: 'en' | 'ja' = 'en';
+    let defaultLocale: Locale = 'en';
     if (typeof navigator !== 'undefined' && navigator.language) {
       if (navigator.language.startsWith('ja')) {
         defaultLocale = 'ja';
       }
     }
+    const resolvedLocale: Locale = options.locale || defaultLocale;
 
     const viewportService = new ViewportService(renderer);
     const navigationService = new NavigationService(this.mindMap);
@@ -146,11 +162,31 @@ export class Kakidash extends TypedEventEmitter<KakidashEventMap> {
       /* eslint-enable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument */
     };
 
+    this.defaultNotificationHandler = new ModalNotificationHandler(resolvedLocale);
+    const notificationHandler: NotificationHandler = {
+      notify: async (message: string, type: NotificationType = 'info') => {
+        this.emit('notification', { message, type });
+        if (options.notificationHandler?.notify) {
+          await options.notificationHandler.notify(message, type);
+        } else {
+          this.defaultNotificationHandler.notify(message, type);
+        }
+      },
+      confirm: (message: string) => {
+        if (options.notificationHandler?.confirm) {
+          return options.notificationHandler.confirm(message);
+        }
+        return this.defaultNotificationHandler.confirm(message);
+      },
+    };
+
     const fileIOService = new FileIOService({
       mindMap: this.mindMap,
       renderer,
       eventBus: eventBusImpl,
       fileHandler: options.fileHandler,
+      notificationHandler,
+      locale: resolvedLocale,
     });
 
     const themeService = new ThemeService({
@@ -178,7 +214,7 @@ export class Kakidash extends TypedEventEmitter<KakidashEventMap> {
       commandBus,
       imageStore,
       imageProcessingService,
-      locale: options.locale || defaultLocale,
+      locale: resolvedLocale,
       commandPaletteFeatures: options.disabledCommandPaletteFeatures,
     });
 
@@ -409,6 +445,7 @@ export class Kakidash extends TypedEventEmitter<KakidashEventMap> {
   }
 
   destroy(): void {
+    this.defaultNotificationHandler.destroy();
     this.controller.destroy();
   }
 

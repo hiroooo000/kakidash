@@ -166,12 +166,14 @@ src/
 │   │   ├── components/   # StyleEditor
 │   │   ├── registry/     # ThemeRegistry
 │   │   └── resources/    # Presets
-│   └── export_import/ # エクスポート・インポート機能
+│   └── io/               # エクスポート・インポート機能
+│       ├── FileIOService
 │       ├── ImageExporter
 │       ├── MarkdownExporter
 │       └── XMindImporter
 ├── shared/           # 共有カーネル
-│   ├── kernel/       # 純粋なユーティリティ (IdGenerator, FileHandler)
+│   ├── kernel/       # 純粋なユーティリティ (IdGenerator, FileHandler, NotificationHandler)
+│   ├── i18n/         # 多言語メッセージ辞書 (messages)
 │   └── infrastructure/ # インフラ共通 (CryptoIdGenerator, EventEmitter)
 ├── presentation/     # アプリケーション全体のUI統合
 │   ├── components/   # 共通UIコンポーネント (Renderer, CommandPalette)
@@ -200,8 +202,9 @@ src/
 - **Components**: `StyleEditor`。
 - **Registry**: `ThemeRegistry` (テーマの適用管理)。
 
-#### Export/Import Feature (`src/features/export_import`)
+#### Export/Import Feature (`src/features/io`)
 外部フォーマットとの入出力機能です。
+- `FileIOService`: 確認処理やエクスポーター/インポーターの呼び出しを制御する高レベルサービス。
 - `XMindImporter`: XMindファイルのインポート。
 - `ImageExporter`: SVG/PNGエクスポート。
 - `MarkdownExporter`: Markdownエクスポート。
@@ -209,7 +212,8 @@ src/
 ### 3.2 Shared Kernel (`src/shared`)
 
 全機能から参照可能な共通コンポーネントです。
-- **Kernel**: `IdGenerator` (Interface), `FileHandler` (Interface)。
+- **Kernel**: `IdGenerator` (Interface), `FileHandler` (Interface), `NotificationHandler` (Interface)。
+- **i18n**: `messages` (`'en' | 'ja'` 対応の `getMessage`)。
 - **Infrastructure**: `CryptoIdGenerator` (Impl), `TypedEventEmitter` (Impl)。
 
 ### 3.3 Presentation Layer (`src/presentation`)
@@ -232,6 +236,7 @@ src/
     - **DOMキャッシュ**: `nodeElementMap` を使用して各ノードのDOM要素をキャッシュし、O(1) でのアクセスを可能にします。
     - **差分更新**: フルレンダリングと選択状態の更新を分離。選択変更時にはDOMを再構築せず、対象要素のスタイル/属性のみを変更します。
   - **CommandPalette**: コマンドUI。
+  - **ModalNotificationHandler**: `NotificationHandler` を実装する組み込みのノンブロッキング確認モーダル・トースト通知 UI。
 
 ## 4. 主要な処理シーケンス
 

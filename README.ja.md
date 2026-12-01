@@ -201,10 +201,12 @@ kakidash.setTheme('custom');
 ### Methods
 
 - **`new Kakidash(container: HTMLElement, options?: KakidashOptions)`**: インスタンスを生成します。
-  - `options.locale`: ヘルプモーダルなどの表示言語 ('en' | 'ja')。
+  - `options.locale`: ヘルプモーダルや通知・確認ダイアログなどの表示言語 ('en' | 'ja')。
   - `options.shortcuts`: キーボードショートカットのカスタマイズ。
   - `options.maxNodeWidth`: テキストノードの最大幅 (ピクセル、デフォルト: `300`、`-1` で無制限)。
   - `options.customStyles`: 初期のカスタムスタイル。
+  - `options.fileHandler`: ファイルのインポート/エクスポート処理を差し替えるオプションハンドラー。
+  - `options.notificationHandler`: 組み込みのノンブロッキング通知・確認モーダルを差し替えるオプションハンドラー (`{ notify?, confirm? }`)。
   - `options.disabledCommandPaletteFeatures`: コマンドパレットの特定の機能を無効化 ('search' | 'icon' | 'import' | 'export')。
 - **`kakidash.addNode(parentId, topic)`**: 指定した親ノードに新しい子ノードを追加します。
 - **`kakidash.getData()`**: 現在のマインドマップデータをJSONオブジェクトとして取得します。
@@ -240,6 +242,7 @@ kakidash.setTheme('custom');
 | `node:move`    | `{ nodeId: string; newParentId: string; position?: string }` | ノードが移動されたときに発火します。       |
 | `model:load`   | `MindMapData`                                                | データがロードされたときに発火します。     |
 | `model:change` | `void`                                                       | データモデルが変更されたときに発火します。 |
+| `notification` | `{ message: string; type: 'info' \| 'warning' \| 'error' }` | ユーザー向け通知が発火されたときに通知されます。 |
 
 ```typescript
 kakidash.on('node:select', (nodeId) => {

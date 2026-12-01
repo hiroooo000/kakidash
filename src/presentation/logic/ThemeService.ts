@@ -2,7 +2,7 @@ import { MindMap } from '../../features/core/domain/MindMap';
 import { MindMapService } from '../../features/core/application/MindMapService';
 import { Renderer } from '../components/Renderer';
 import { LayoutSwitcher } from './LayoutSwitcher';
-import { IMindMapEventBus } from './MindMapController';
+import { IMindMapEventBus } from '../../features/core/domain/KakidashEvents';
 import { ThemeRegistry } from '../../features/theme/registry/ThemeRegistry';
 import { Theme } from '../../features/core/domain/MindMapData';
 import { MindMapStyles } from '../../features/theme/domain/MindMapStyles';

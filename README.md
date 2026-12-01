@@ -196,10 +196,12 @@ All values accept standard CSS strings.
 ### Methods
 
 - **`new Kakidash(container: HTMLElement, options?: KakidashOptions)`**: Creates a new instance.
-  - `options.locale`: Language for the help modal and other UI elements ('en' | 'ja').
+  - `options.locale`: Language for the help modal, notifications, and dialogs ('en' | 'ja').
   - `options.shortcuts`: Custom keyboard shortcuts.
   - `options.maxNodeWidth`: Maximum width for text nodes in pixels (Default: `300`, `-1` for unlimited).
   - `options.customStyles`: Initial custom styles.
+  - `options.fileHandler`: Optional handler to override browser file import/export APIs.
+  - `options.notificationHandler`: Optional handler (`{ notify?, confirm? }`) to override built-in non-blocking toast notifications and confirmation modals.
   - `options.disabledCommandPaletteFeatures`: Features to disable in the command palette ('search' | 'icon' | 'import' | 'export').
 - **`kakidash.addNode(parentId, topic)`**: Adds a new child node to the specified parent node.
 - **`kakidash.getData()`**: Retrieves current mindmap data as a JSON object.
@@ -235,6 +237,7 @@ All values accept standard CSS strings.
 | `node:move`    | `{ nodeId: string; newParentId: string; position?: string }` | Fired when a node is moved.        |
 | `model:load`   | `MindMapData`                                                | Fired when data is loaded.         |
 | `model:change` | `void`                                                       | Fired when the data model changes. |
+| `notification` | `{ message: string; type: 'info' \| 'warning' \| 'error' }` | Fired when a user-facing notification is triggered. |
 
 ```typescript
 kakidash.on('node:select', (nodeId) => {

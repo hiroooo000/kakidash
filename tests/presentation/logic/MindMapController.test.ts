@@ -37,13 +37,6 @@ describe('MindMapController', () => {
     const rootNode = new Node('root', 'Root');
     mindMap = new MindMap(rootNode);
 
-    // Mock window.alert and window.confirm
-    vi.stubGlobal('alert', vi.fn());
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => true),
-    );
-
     historyService = {
       saveState: vi.fn(),
       undo: vi.fn().mockReturnValue({ nodeData: { id: 'root', topic: 'Root' } }),

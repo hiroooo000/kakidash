@@ -1,47 +1,70 @@
-import { MindMap } from './../../features/core/domain/MindMap';
-import { Renderer } from './../../presentation/components/Renderer';
-import { IMindMapEventBus } from './../../presentation/logic/MindMapController';
-import { FileHandler } from './../../shared/kernel/FileHandler';
+import { MindMap } from '../core/domain/MindMap';
+import { IMindMapEventBus } from '../core/domain/KakidashEvents';
+import { FileHandler } from '../../shared/kernel/FileHandler';
+import { Locale, NotificationHandler } from '../../shared/kernel/NotificationHandler';
+import { getMessage } from '../../shared/i18n/messages';
 import { ImageExporter } from './ImageExporter';
 import { MarkdownExporter } from './MarkdownExporter';
 import { XMindImporter } from './XMindImporter';
-import { MindMapData } from './../../features/core/domain/MindMapData';
+import { MindMapData } from '../core/domain/MindMapData';
+
+/**
+ * Minimal container interface required by FileIOService for image exports.
+ */
+export interface ExportContainer {
+  container: HTMLElement;
+}
 
 export interface FileIOServiceDependencies {
   mindMap: MindMap;
-  renderer: Renderer;
+  renderer: ExportContainer;
   eventBus: IMindMapEventBus;
   fileHandler?: FileHandler;
+  notificationHandler?: NotificationHandler;
+  locale?: Locale;
 }
 
 export class FileIOService {
   private mindMap: MindMap;
-  private renderer: Renderer;
+  private renderer: ExportContainer;
   private eventBus: IMindMapEventBus;
   private fileHandler?: FileHandler;
+  private notificationHandler?: NotificationHandler;
+  private locale: Locale;
 
   constructor(deps: FileIOServiceDependencies) {
     this.mindMap = deps.mindMap;
     this.renderer = deps.renderer;
     this.eventBus = deps.eventBus;
     this.fileHandler = deps.fileHandler;
+    this.notificationHandler = deps.notificationHandler;
+    this.locale = deps.locale ?? 'en';
   }
 
   public async exportPng(): Promise<void> {
     this.eventBus.emit('command', { name: 'exportPng' });
-    const exporter = new ImageExporter();
+    const exporter = new ImageExporter({
+      notificationHandler: this.notificationHandler,
+      locale: this.locale,
+    });
     await exporter.exportToPng(this.renderer.container, this.fileHandler);
   }
 
   public async exportSvg(): Promise<void> {
     this.eventBus.emit('command', { name: 'exportSvg' });
-    const exporter = new ImageExporter();
+    const exporter = new ImageExporter({
+      notificationHandler: this.notificationHandler,
+      locale: this.locale,
+    });
     await exporter.exportToSvg(this.renderer.container, this.fileHandler);
   }
 
   public async exportMarkdown(): Promise<void> {
     this.eventBus.emit('command', { name: 'exportMarkdown' });
-    const exporter = new MarkdownExporter();
+    const exporter = new MarkdownExporter({
+      notificationHandler: this.notificationHandler,
+      locale: this.locale,
+    });
     await exporter.export(this.mindMap, this.fileHandler);
   }
 
@@ -50,7 +73,10 @@ export class FileIOService {
 
     // Check if root has children to confirm replacement
     if (this.mindMap.root.children.length > 0) {
-      if (!window.confirm('Current mind map will be replaced. Continue?')) {
+      const confirmed = this.notificationHandler
+        ? await this.notificationHandler.confirm(getMessage(this.locale, 'confirmReplaceMindMap'))
+        : false;
+      if (!confirmed) {
         return null;
       }
     }
@@ -73,7 +99,10 @@ export class FileIOService {
           return data;
         } catch (err) {
           console.error(err);
-          alert('Failed to import XMind file.');
+          await this.notificationHandler?.notify(
+            getMessage(this.locale, 'importXMindFailed'),
+            'error',
+          );
           return null;
         }
       }
@@ -98,7 +127,10 @@ export class FileIOService {
             resolve(data);
           } catch (err) {
             console.error(err);
-            alert('Failed to import XMind file.');
+            await this.notificationHandler?.notify(
+              getMessage(this.locale, 'importXMindFailed'),
+              'error',
+            );
             resolve(null);
           }
         } else {

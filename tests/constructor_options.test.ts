@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Kakidash, KakidashOptions } from '../src/index';
 
 describe('Kakidash Constructor Options', () => {
@@ -79,5 +79,82 @@ describe('Kakidash Constructor Options', () => {
     expect(() => {
       new Kakidash(container);
     }).not.toThrow();
+  });
+
+  it('should delegate confirm/notify to notificationHandler option and emit notification event', async () => {
+    const alertSpy = vi.fn();
+    const confirmSpy = vi.fn(() => true);
+    vi.stubGlobal('alert', alertSpy);
+    vi.stubGlobal('confirm', confirmSpy);
+
+    const customConfirm = vi.fn().mockResolvedValue(true);
+    const customNotify = vi.fn();
+    const onImportFile = vi.fn().mockResolvedValue('invalid-xmind-content');
+
+    const kakidash = new Kakidash(container, {
+      locale: 'ja',
+      fileHandler: {
+        onImportFile,
+        onExportFile: vi.fn(),
+      },
+      notificationHandler: {
+        confirm: customConfirm,
+        notify: customNotify,
+      },
+    });
+
+    const notificationEvents: Array<{ message: string; type: string }> = [];
+    kakidash.on('notification', (payload) => {
+      notificationEvents.push(payload);
+    });
+
+    kakidash.addNode(kakidash.getRootId(), 'Child Node');
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // @ts-expect-error: Accessing internal service for integration verification
+    const result = await kakidash.controller.fileIOService.importXMind();
+
+    expect(result).toBeNull();
+    expect(customConfirm).toHaveBeenCalledWith(
+      '現在のマインドマップが置き換えられます。続行しますか？',
+    );
+    expect(customNotify).toHaveBeenCalledWith('XMindファイルのインポートに失敗しました。', 'error');
+    expect(notificationEvents).toEqual([
+      {
+        message: 'XMindファイルのインポートに失敗しました。',
+        type: 'error',
+      },
+    ]);
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(alertSpy).not.toHaveBeenCalled();
+
+    consoleSpy.mockRestore();
+    vi.unstubAllGlobals();
+    kakidash.destroy();
+  });
+
+  it('should fall back to built-in modal when notificationHandler only overrides notify', async () => {
+    const customNotify = vi.fn();
+    const kakidash = new Kakidash(container, {
+      locale: 'en',
+      fileHandler: {
+        onImportFile: vi.fn().mockResolvedValue(null),
+        onExportFile: vi.fn(),
+      },
+      notificationHandler: {
+        notify: customNotify,
+      },
+    });
+
+    kakidash.addNode(kakidash.getRootId(), 'Child Node');
+
+    // @ts-expect-error: Accessing internal service for integration verification
+    const importPromise = kakidash.controller.fileIOService.importXMind();
+    const okBtn = document.querySelector<HTMLButtonElement>('[data-kakidash-action="ok"]');
+    expect(okBtn).not.toBeNull();
+    okBtn?.click();
+
+    await expect(importPromise).resolves.toBeNull();
+    kakidash.destroy();
   });
 });
