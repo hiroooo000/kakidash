@@ -84,6 +84,11 @@ export interface KakidashOptions {
    * Features to disable in the command palette.
    */
   disabledCommandPaletteFeatures?: ('search' | 'icon' | 'import' | 'export')[];
+  /**
+   * Maximum number of undo/redo history states to retain.
+   * Defaults to `100`. Set to `0` to disable undo history.
+   */
+  maxHistorySize?: number;
 }
 
 // Custom styles definition removed (using imported MindMapStyles)
@@ -107,7 +112,7 @@ export class Kakidash extends TypedEventEmitter<KakidashEventMap> {
     const idGenerator = new CryptoIdGenerator();
     const service = new MindMapService(this.mindMap, idGenerator);
 
-    const historyService = new HistoryService(10);
+    const historyService = new HistoryService(options.maxHistorySize);
     const clipboardService = new ClipboardService(this.mindMap, idGenerator);
     const searchService = new SearchService(this.mindMap);
     const imageStore = new ImageStore();

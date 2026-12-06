@@ -15,6 +15,7 @@ import { ViewportService } from '../../../src/presentation/logic/ViewportService
 import { NavigationService } from '../../../src/presentation/logic/NavigationService';
 import { ThemeService } from '../../../src/presentation/logic/ThemeService';
 import { CommandBus } from '../../../src/presentation/commands/CommandBus';
+import { LayoutEngine } from '../../../src/presentation/layout/LayoutEngine';
 // Remove vi.mock and use spyOn instead
 // vi.mock('../../../src/features/io/XMindImporter');
 
@@ -211,5 +212,63 @@ describe('MindMapController', () => {
     expect(renderSpy).toHaveBeenCalledTimes(1);
     expect(mockEmit).not.toHaveBeenCalledWith('model:load', expect.anything());
     expect(mockEmit.mock.calls.filter((c) => c[0] === 'model:change')).toHaveLength(1);
+  });
+
+  it('should reuse the same LayoutEngine instance across multiple renders', () => {
+    const firstEngine = (controller as unknown as { layoutEngine?: LayoutEngine }).layoutEngine;
+    expect(firstEngine).toBeInstanceOf(LayoutEngine);
+
+    const calculateSpy = vi.spyOn(firstEngine!, 'calculate');
+    controller.render();
+    controller.render();
+
+    const secondEngine = (controller as unknown as { layoutEngine?: LayoutEngine }).layoutEngine;
+    expect(secondEngine).toBe(firstEngine);
+    expect(calculateSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('should use an injected LayoutEngine instance across renders when provided', () => {
+    const customEngine = new LayoutEngine((node) => renderer.measureNode(node, mindMap));
+    const calculateSpy = vi.spyOn(customEngine, 'calculate');
+
+    const customController = new MindMapController({
+      mindMap,
+      service,
+      renderer,
+      styleEditor,
+      eventBus,
+      historyService,
+      clipboardService,
+      searchService,
+      viewportService: {
+        pan: vi.fn(),
+        zoom: vi.fn(),
+        resetZoom: vi.fn(),
+        setInitialPan: vi.fn(),
+        applyTransform: vi.fn(),
+        ensureNodeVisible: vi.fn(),
+        startAnimationLoop: vi.fn(),
+        destroy: vi.fn(),
+        getScale: vi.fn().mockReturnValue(1),
+        getPan: vi.fn().mockReturnValue({ x: 0, y: 0 }),
+      } as unknown as ViewportService,
+      navigationService: {
+        navigate: vi.fn(),
+        getNodeDirection: vi.fn().mockReturnValue('right'),
+        ensureExplicitLayoutSides: vi.fn(),
+        setLayoutMode: vi.fn(),
+        getLayoutMode: vi.fn().mockReturnValue('Right'),
+      } as unknown as NavigationService,
+      fileIOService: {} as any,
+      themeService: themeServiceMock as unknown as ThemeService,
+      commandBus: new CommandBus(),
+      imageStore: {} as any,
+      imageProcessingService: {} as any,
+      layoutEngine: customEngine,
+    });
+
+    customController.render();
+    customController.render();
+    expect(calculateSpy).toHaveBeenCalledTimes(2);
   });
 });
