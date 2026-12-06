@@ -5,6 +5,42 @@
 この形式は [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) に基づいており、
 このプロジェクトは [セマンティック バージョニング](https://semver.org/spec/v2.0.0.html) に準拠しています。
 
+## [0.4.3] - 2026-12-06
+
+### 追加
+
+- **JSON データ仕様・スキーマ**: `docs/JSON_DATA_SPEC.md`、`docs/JSON_DATA_SPEC_ja.md`、および JSON Schema Draft 2020-12（`docs/schema/kakidash.schema.json`）を追加し、スキーマ検証テストおよび README へのリンクを追加しました。
+- **i18n 対応の通知・確認抽象化**: `notificationHandler` コンストラクタオプション、`notification` イベント、および日英対応の非ブロッキングなトースト通知・確認モーダルを実装しました。
+- **履歴上限の設定オプション**: `maxHistorySize` コンストラクタオプションを追加し、Undo/Redo のデフォルト履歴上限を `100` に引き上げました。
+- **ダークテーマボタン**: `LayoutSwitcher` にダークテーマ切り替えボタンを追加しました。
+
+### 変更
+
+- **自動折り返しのデフォルト幅**: テキストの自動折り返しを有効にするため、`maxNodeWidth` のデフォルト値を `300`px に変更しました。
+- **型定義の整合**: `MindMapData` の型定義（`NodeStyle` および `dark` テーマ）を実行時の挙動に合わせ、TypeDoc ドキュメントを再生成しました。
+- **アーキテクチャおよび型安全性の改善**: `dependency-cruiser` ルールの修正・循環依存の解消、および `Kakidash` 内のコントローラに対する `any` キャストの除去を行いました。
+
+### パフォーマンス
+
+- **差分レンダリング**: `SvgRenderer` に差分 DOM / SVG レンダリングを実装しました。
+- **二重レンダリングの排除**: `MindMapController` における冗長な二重レンダリング呼び出しを解消しました。
+- **LayoutEngine の再利用**: `MindMapController` でレンダリングをまたいで `LayoutEngine` インスタンスを再利用するように改善しました。
+
+### 修正
+
+- ノード未選択状態で矢印キーを押下した際に、ビューポート中央に最も近いノードへ自動フォーカスするように修正。
+- `destroy()` 時に `interactionOrchestrator` を適切にクリーンアップするように修正。
+- 画像ノード判定（Markdown エクスポート含む）で `thumbnail` および `imageRef` をサポートするように修正。
+- `StyleEditor` の初期非表示状態が保持されるように修正。
+- `ImageExporter` にアンカー要素によるダウンロードのフォールバックを追加。
+- インタラクティブなノード作成前に Undo 状態を保存するように修正し、Undo/Redo 時の冗長なレンダリングおよび `model:load` 発火を回避、さらに `pasteImage` 成功後に `saveState` するよう遅延およびデバッグログを削除。
+- `importData` 時のルートノード不変条件の強制、および `loadData` 時のマイグレーション済みレガシー画像の `ImageStore` 登録を修正。
+
+### その他 (Chore)
+
+- Playwright との互換性のため、`ci.yml` および `release.yml` の GitHub Actions ランナーを `ubuntu-24.04` に固定。
+- 非同期ユニットテストの固定 `setTimeout` 待機を `vi.waitFor` に置き換え、E2E スナップショットを更新。
+
 ## [0.4.1] - 2026-07-22
 
 ### 修正
