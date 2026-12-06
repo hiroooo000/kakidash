@@ -170,6 +170,28 @@ export class LayoutSwitcher {
     }
   }
 
+  /**
+   * Updates the displayed layout mode without invoking onLayoutChange.
+   * Used when synchronizing UI state from MindMapController.
+   */
+  public syncMode(mode: LayoutMode): void {
+    if (this.currentMode !== mode) {
+      this.currentMode = mode;
+      this.updateActiveButtons();
+    }
+  }
+
+  /**
+   * Updates the displayed theme without invoking onThemeChange.
+   * Used when synchronizing UI state from ThemeService.
+   */
+  public syncTheme(theme: Theme): void {
+    if (this.currentTheme !== theme) {
+      this.currentTheme = theme;
+      this.updateActiveButtons();
+    }
+  }
+
   public getIconDescriptions(locale: 'en' | 'ja'): Array<{ id: string; desc: string }> {
     if (locale === 'ja') {
       return [

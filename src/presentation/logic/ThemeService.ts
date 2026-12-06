@@ -111,7 +111,13 @@ export class ThemeService {
     }
 
     this.service.setTheme(theme);
-    if (this.layoutSwitcher) this.layoutSwitcher.setTheme(theme);
+    if (this.layoutSwitcher) {
+      if (typeof this.layoutSwitcher.syncTheme === 'function') {
+        this.layoutSwitcher.syncTheme(theme);
+      } else {
+        this.layoutSwitcher.setTheme(theme);
+      }
+    }
 
     if (theme === 'custom') {
       const registry = ThemeRegistry.getInstance();

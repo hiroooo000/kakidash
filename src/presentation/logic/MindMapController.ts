@@ -125,14 +125,6 @@ export class MindMapController {
     });
 
     this.subscribeToCommands();
-    this.subscribeToModel();
-  }
-
-  private subscribeToModel(): void {
-    // Model changes (including theme/layout) require re-render
-    this.eventBus.on('model:change', () => {
-      this.render();
-    });
   }
 
   private subscribeToCommands(): void {
@@ -259,13 +251,13 @@ export class MindMapController {
         targetData = migrationResult.migratedData;
       }
       this.service.importData(targetData);
+      if (targetData.theme) {
+        this.themeService.setTheme(targetData.theme, { saveState: false, emitChange: false });
+      }
       this.render(); // Full render needed after model change
       this.restoreSelection(targetData);
       if (emitLoad) {
         this.eventBus.emit('model:load', data);
-      }
-      if (targetData.theme) {
-        this.setTheme(targetData.theme, { saveState: false, emitChange: false });
       }
       this.eventBus.emit('model:change', undefined);
     } catch (e) {
@@ -699,7 +691,13 @@ export class MindMapController {
     this.eventBus.emit('command', { name: 'setLayoutMode', args: { mode } });
     this.layoutMode = mode;
     this.navigationService.setLayoutMode(mode);
-    if (this.layoutSwitcher) this.layoutSwitcher.setMode(mode);
+    if (this.layoutSwitcher) {
+      if (typeof this.layoutSwitcher.syncMode === 'function') {
+        this.layoutSwitcher.syncMode(mode);
+      } else {
+        this.layoutSwitcher.setMode(mode);
+      }
+    }
 
     const clientWidth = this.renderer.container.clientWidth;
     const clientHeight = this.renderer.container.clientHeight;
@@ -737,6 +735,7 @@ export class MindMapController {
 
   updateGlobalStyles(styles: MindMapStyles): void {
     this.themeService.updateGlobalStyles(styles);
+    this.render();
   }
 
   setTheme(
@@ -744,6 +743,7 @@ export class MindMapController {
     options: { saveState?: boolean; emitChange?: boolean } = { saveState: true, emitChange: true },
   ): void {
     this.themeService.setTheme(theme, options);
+    this.render();
   }
 
   resetZoom(): void {
