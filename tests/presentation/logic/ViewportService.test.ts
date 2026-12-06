@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ViewportService } from '../../../src/presentation/logic/ViewportService';
 import { Renderer } from '../../../src/presentation/components/Renderer';
+import type { NodeLayout } from '../../../src/presentation/layout/LayoutTypes';
 
 function createMockRenderer(): Renderer {
   const container = document.createElement('div');
@@ -151,6 +152,72 @@ describe('ViewportService', () => {
       service.destroy();
       expect(cancelSpy).toHaveBeenCalled();
       cancelSpy.mockRestore();
+    });
+  });
+
+  describe('findClosestNodeToCenter', () => {
+    it('should return null when no nodes are laid out', () => {
+      expect(service.findClosestNodeToCenter([])).toBeNull();
+    });
+
+    it('should return the node closest to the viewport center accounting for pan and direction', () => {
+      // Container is 800x600 -> viewport center is (400, 300)
+      const nodes: NodeLayout[] = [
+        { nodeId: 'root', x: 0, y: 0, width: 100, height: 40, direction: 'right', isRoot: true },
+        {
+          nodeId: 'right-1',
+          x: 130,
+          y: 0,
+          width: 100,
+          height: 40,
+          direction: 'right',
+          isRoot: false,
+        },
+        {
+          nodeId: 'left-1',
+          x: -130,
+          y: 0,
+          width: 100,
+          height: 40,
+          direction: 'left',
+          isRoot: false,
+        },
+      ];
+
+      // Pan so root center (0, 0) is at viewport center (400, 300)
+      service.setInitialPan(400, 300);
+      expect(service.findClosestNodeToCenter(nodes)).toBe('root');
+
+      // Pan left so right-1 center (130 + 50 = 180, 0) is at viewport center (400, 300)
+      service.pan(-180, 0);
+      expect(service.findClosestNodeToCenter(nodes)).toBe('right-1');
+
+      // Pan right so left-1 center (-130 - 50 = -180, 0) is at viewport center (400, 300)
+      service.pan(360, 0);
+      expect(service.findClosestNodeToCenter(nodes)).toBe('left-1');
+    });
+
+    it('should account for zoom scale when computing viewport center', () => {
+      const nodes: NodeLayout[] = [
+        { nodeId: 'root', x: 0, y: 0, width: 100, height: 40, direction: 'right', isRoot: true },
+        {
+          nodeId: 'child',
+          x: 150,
+          y: 0,
+          width: 100,
+          height: 40,
+          direction: 'right',
+          isRoot: false,
+        },
+      ];
+
+      // Set pan = (0, 300), then zoom in around (0, 300) or set pan and zoom
+      // At scale 2.0 and panX = 0, screen center x=400 maps to local x = 400 / 2 = 200 (closer to child center 200 than root 0)
+      service.setInitialPan(0, 300);
+      service.zoom(-1000, 0, 300);
+      const scale = service.getScale();
+      expect(scale).toBeGreaterThan(1);
+      expect(service.findClosestNodeToCenter(nodes)).toBe('child');
     });
   });
 });

@@ -25,6 +25,7 @@ import { CommandBus } from '../commands/CommandBus';
 import { LegacyDataMigrationHelper } from '../../features/io/helpers/LegacyDataMigrationHelper';
 import { ImageStore } from '../../features/core/application/ImageStore';
 import { ImageProcessingService } from '../../features/core/application/ImageProcessingService';
+import type { LayoutResult } from '../layout/LayoutTypes';
 
 export type { IMindMapEventBus } from '../../features/core/domain/KakidashEvents';
 
@@ -86,6 +87,7 @@ export class MindMapController {
   private maxWidth: number = -1;
 
   private pendingNodeCreation: boolean = false;
+  private lastLayoutResult: LayoutResult | null = null;
 
   constructor(deps: ControllerDependencies) {
     this.mindMap = deps.mindMap;
@@ -676,6 +678,7 @@ export class MindMapController {
     }
 
     this.renderer.renderFromLayout(layoutResult, this.mindMap, selectionSet, this.layoutMode);
+    this.lastLayoutResult = layoutResult;
     this.viewportService.applyTransform();
   }
 
@@ -798,8 +801,12 @@ export class MindMapController {
     extendSelection: boolean = false,
   ): void {
     if (!nodeId) {
-      // If no node is selected, select root
-      this.selectNode(this.mindMap.root.id);
+      // If no node is selected, select the visible node closest to viewport center (fallback to root)
+      const closestId =
+        this.lastLayoutResult && typeof this.viewportService.findClosestNodeToCenter === 'function'
+          ? this.viewportService.findClosestNodeToCenter(this.lastLayoutResult.nodes)
+          : null;
+      this.selectNode(closestId ?? this.mindMap.root.id);
       return;
     }
 

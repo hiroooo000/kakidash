@@ -7,12 +7,13 @@ describe('Auto-Focus on Center Node', () => {
 
   beforeEach(() => {
     container = document.createElement('div');
-    // Set a reasonable size for center calculation
     container.style.width = '800px';
     container.style.height = '600px';
     container.style.position = 'absolute';
     container.style.top = '0';
     container.style.left = '0';
+    Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true });
     document.body.appendChild(container);
 
     mindMap = new Kakidash(container);
@@ -25,59 +26,43 @@ describe('Auto-Focus on Center Node', () => {
     }
   });
 
-  it('should select closest node to center when arrow key pressed without selection', () => {
+  it('should select the node closest to the viewport center when pressing arrow keys without selection', () => {
     const root = mindMap.getRoot();
     expect(root).not.toBeNull();
 
-    // Add some nodes around
-    // Since we can't easily control exact positions (handled by renderer/layout),
-    // we rely on the fact that initial render places root near center (or we pan to it).
-    // By default, PanX = width / 2, PanY = 0 centered vertically?
-    // SvgRenderer:
-    // this.renderNode(..., this.container.clientHeight / 2, ...);
-    // So Y is centered.
-    // X depends on LayoutMode. Right mode: PanX = clientWidth * 0.2
-
-    // Root is at (0, center).
-    // If we pan such that Root is NOT at center, then pressing arrow key should closest node.
-
-    // Let's force layout/position via pan.
-    // Or assume Root is the only node initially visually near center.
-
-    // Deselect first (initially selected? No, usually null or root?)
-    // Kakidash constructor doesn't select node.
-
-    // Ensure no selection
+    // 1. Only root exists -> selects root
     mindMap.selectNode(null);
     expect(mindMap.getSelectedNodeId()).toBeNull();
 
-    // 1. Initial State: Root is at default position.
-    // Let's trigger arrow key. Root should be selected as it's the only node (closest).
-    const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true });
-    document.dispatchEvent(event);
-
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(mindMap.getSelectedNodeId()).toBe(root.id);
 
-    // 2. Add another node and pan
-    mindMap.selectNode(null);
-    mindMap.addNode(root.id, 'Child');
-    // Render happens.
+    // 2. Add child and grandchild (in happy-dom each node measures 100x40:
+    //    root center=(0,0), child center=(180,0), grandchild center=(360,0))
+    const child = mindMap.addNode(root.id, 'Child')!;
+    const grandChild = mindMap.addNode(child.id, 'GrandChild')!;
 
-    // Pan the board so the child is closer to center?
-    // Default layout: Root -> Child (Right).
-    // Root is at X, Child is at X + gap.
-    // If we pan left, Child moves to center.
-    // However, we are testing "Closest to center".
-    // It's hard to deterministically fail this if Root is also close.
-
-    // Let's manually select null again.
+    // Default initial pan in Right mode is (160, 300).
+    // Pan (-120, 0) -> targetPanX=40 -> container center (400, 300) maps to local (360, 0) = grandChild center
+    mindMap.panBoard(-120, 0);
     mindMap.selectNode(null);
     expect(mindMap.getSelectedNodeId()).toBeNull();
 
-    // Trigger generic arrow key
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(mindMap.getSelectedNodeId()).toBe(grandChild.id);
 
-    // Should select SOME node (Root or Child).
-    expect(mindMap.getSelectedNodeId()).not.toBeNull();
+    // 3. Pan (+360, 0) -> targetPanX=400 -> container center (400, 300) maps to local (0, 0) = root center
+    mindMap.panBoard(360, 0);
+    mindMap.selectNode(null);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    expect(mindMap.getSelectedNodeId()).toBe(root.id);
+
+    // 4. Fold child while viewport center is on grandchild local x=360:
+    //    folded grandchild is hidden, so closest visible node should be child (180,0) rather than root (0,0)
+    mindMap.panBoard(-360, 0);
+    mindMap.toggleFold(child.id);
+    mindMap.selectNode(null);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    expect(mindMap.getSelectedNodeId()).toBe(child.id);
   });
 });
