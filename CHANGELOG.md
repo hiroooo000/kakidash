@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] - 2026-12-06
+
+### Added
+
+- **JSON Data Specification & Schema**: Added `docs/JSON_DATA_SPEC.md`, `docs/JSON_DATA_SPEC_ja.md`, and JSON Schema Draft 2020-12 (`docs/schema/kakidash.schema.json`) with schema validation tests and README links.
+- **Notification & Confirmation Abstraction with i18n**: Added `notificationHandler` constructor option, `notification` event, and built-in non-blocking toast notifications and confirmation modals supporting English and Japanese locales.
+- **Configurable History Limit**: Added `maxHistorySize` constructor option and increased the default undo/redo history limit to `100`.
+- **Dark Theme Button**: Added a dark theme toggle button to `LayoutSwitcher`.
+
+### Changed
+
+- **Default Auto-Wrap Width**: Changed the default `maxNodeWidth` to `300` px for automatic text wrapping.
+- **Type Alignment**: Aligned `MindMapData` types (`NodeStyle` and `dark` theme) with runtime behavior and regenerated TypeDoc documentation.
+- **Architecture & Type Safety**: Fixed `dependency-cruiser` rules, resolved circular dependencies, and removed `any` casts on the internal controller in `Kakidash`.
+
+### Performance
+
+- **Differential Rendering**: Implemented differential DOM and SVG rendering in `SvgRenderer`.
+- **Eliminate Double Renders**: Removed redundant double render calls in `MindMapController`.
+- **LayoutEngine Reuse**: Reused the `LayoutEngine` instance across renders in `MindMapController`.
+
+### Fixed
+
+- Focus the node closest to the viewport center when pressing arrow keys with no node selected.
+- Clean up `interactionOrchestrator` properly in `destroy()`.
+- Support `thumbnail` and `imageRef` in image node checks (including Markdown export).
+- Preserve initial hidden display state in `StyleEditor`.
+- Add anchor download fallback to `ImageExporter`.
+- Save undo state before interactive node creation, avoid redundant renders and `model:load` events on undo/redo, defer `saveState` until `pasteImage` succeeds, and remove leftover debug logs.
+- Enforce root node invariant on `importData` and register migrated legacy images in `ImageStore` during `loadData`.
+
+### Chore
+
+- Pin GitHub Actions runners in `ci.yml` and `release.yml` to `ubuntu-24.04` for Playwright compatibility.
+- Replace fixed `setTimeout` waits with `vi.waitFor` in async unit tests and update E2E snapshots.
+
 ## [0.4.1] - 2026-07-22
 
 ### Fixed
