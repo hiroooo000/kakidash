@@ -194,7 +194,7 @@ src/
 #### Core Feature (`src/features/core`)
 マインドマップの核心となるドメインとアプリケーションロジックを含みます。
 - **Domain**: `MindMap`, `Node` エンティティ, `MindMapData` 及び `NodePresentationData` インターフェース（ドメイン状態とビジュアルバージョン状態の厳格な分離）。
-- **Application**: `MindMapService` (ユースケース、一括操作処理含む), `HistoryManager` (履歴管理)。
+- **Application**: `MindMapService` (ユースケース、一括操作処理含む), `HistoryService` / `HistoryManager` (Undo/Redo 履歴管理。デフォルト上限 100 回、`KakidashOptions.maxHistorySize` で変更可能)。
 
 #### Theme Feature (`src/features/theme`)
 スタイリングとテーマ管理に関する機能です。
@@ -219,7 +219,7 @@ src/
 ### 3.3 Presentation Layer (`src/presentation`)
 
 各機能を統合し、ユーザーインターフェースを提供します。
-- **MindMapController**: 各機能（Core, Theme, Export）をオーケストレーションするメインコントローラー。選択状態（単一・複数）を管理し、ビューポート・ナビゲーション・IO・テーマの操作は専用の各サービスに完全に委譲します。
+- **MindMapController**: 各機能（Core, Theme, Export）をオーケストレーションするメインコントローラー。選択状態（単一・複数）を管理し、`LayoutEngine` インスタンスを保持・再利用して描画を制御しつつ、ビューポート・ナビゲーション・IO・テーマの操作は専用の各サービスに完全に委譲します。
 - **ViewportService**: ズームやパン操作、アニメーションループ、およびキャッシュ済みレイアウト座標を用いた画面中央に最も近いノードの探索など、ビューポート制御を担当します。
 - **NavigationService**: 方向に応じたノード間のナビゲーションロジックを担当します。
 - **ThemeService**: テーマやスタイルの変更・適用ロジックを管理し、ThemeRegistry経由でコンテナに適用します。
@@ -233,8 +233,8 @@ src/
 - **LayoutEngine**: マインドマップのツリー構造から各ノードの配置座標（X, Y）と接続線のパスを計算し、`LayoutResult` を生成します。
 - **Components**:
   - **SvgRenderer**: SVGとHTMLを使用してマインドマップを描画します。`LayoutEngine` が計算したレイアウトデータをもとに描画を行います。高パフォーマンス維持のため **差分レンダリング（Differential Rendering）** を実装しています。
-    - **DOMキャッシュ**: `nodeElementMap` を使用して各ノードのDOM要素をキャッシュし、O(1) でのアクセスを可能にします。
-    - **差分更新**: フルレンダリングと選択状態の更新を分離。選択変更時にはDOMを再構築せず、対象要素のスタイル/属性のみを変更します。
+    - **DOM・SVG キャッシュ**: `nodeElementMap`・`nodeRenderCache`・`toggleButtonMap`・`connectionElementMap` を使用してノード DOM 要素・折りたたみボタン・SVG `<path>` 要素をキャッシュし、O(1) でのアクセスと再利用を可能にします。
+    - **差分更新**: `renderFromLayout()` は既存要素の位置・内容・スタイル・折りたたみボタン・接続線パスをその場で差分更新し、削除または折りたたまれた要素のみを除去します。また、選択変更時（`updateSelection()`）はレイアウト再計算や再描画を行わず、対象要素のスタイル/属性のみを変更します。
   - **CommandPalette**: コマンドUI。
   - **ModalNotificationHandler**: `NotificationHandler` を実装する組み込みのノンブロッキング確認モーダル・トースト通知 UI。
 

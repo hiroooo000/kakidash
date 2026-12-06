@@ -51,6 +51,8 @@ export interface ControllerDependencies {
   imageProcessingService: ImageProcessingService;
   locale?: 'en' | 'ja';
   commandPaletteFeatures?: ('search' | 'icon' | 'import' | 'export')[];
+  /** Optional `LayoutEngine` instance to reuse across renders. */
+  layoutEngine?: LayoutEngine;
 }
 
 export class MindMapController {
@@ -74,6 +76,7 @@ export class MindMapController {
   private navigationService: NavigationService;
   private imageStore: ImageStore;
   private imageProcessingService: ImageProcessingService;
+  private layoutEngine: LayoutEngine;
 
   private anchorNodeId: string | null = null;
   private selectedNodeId: string | null = null;
@@ -105,6 +108,9 @@ export class MindMapController {
 
     this.locale = deps.locale ?? 'en';
     this.commandBus = deps.commandBus;
+    this.layoutEngine =
+      deps.layoutEngine ??
+      new LayoutEngine((node) => this.renderer.measureNode(node, this.mindMap));
 
     this.commandPalette = new CommandPalette(this.renderer.container, {
       onInput: (query) => this.handleSearchInput(query),
@@ -657,8 +663,7 @@ export class MindMapController {
 
   render(): void {
     if (this.isBatching) return;
-    const layoutEngine = new LayoutEngine((node) => this.renderer.measureNode(node, this.mindMap));
-    const layoutResult = layoutEngine.calculate(this.mindMap.root, this.layoutMode);
+    const layoutResult = this.layoutEngine.calculate(this.mindMap.root, this.layoutMode);
 
     // Normalize selection
     let selectionSet: Set<string>;

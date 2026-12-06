@@ -208,6 +208,7 @@ kakidash.setTheme('custom');
   - `options.fileHandler`: ファイルのインポート/エクスポート処理を差し替えるオプションハンドラー。
   - `options.notificationHandler`: 組み込みのノンブロッキング通知・確認モーダルを差し替えるオプションハンドラー (`{ notify?, confirm? }`)。
   - `options.disabledCommandPaletteFeatures`: コマンドパレットの特定の機能を無効化 ('search' | 'icon' | 'import' | 'export')。
+  - `options.maxHistorySize`: Undo/Redo 用に保持する履歴の最大数 (デフォルト: `100`、`0` で履歴を無効化)。
 - **`kakidash.addNode(parentId, topic)`**: 指定した親ノードに新しい子ノードを追加します。
 - **`kakidash.getData()`**: 現在のマインドマップデータをJSONオブジェクトとして取得します。
 - **`kakidash.loadData(data)`**: JSONデータを読み込み、マインドマップを描画します。画像埋め込み済みの旧形式データも自動移行して読み込めます。

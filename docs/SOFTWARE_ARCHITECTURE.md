@@ -194,7 +194,7 @@ Modules sliced vertically by feature.
 #### Core Feature (`src/features/core`)
 Contains the core domain and application logic of the Mind Map.
 - **Domain**: `MindMap`, `Node` Entities, `MindMapData` and `NodePresentationData` Interfaces (Strict separation of Domain and View state).
-- **Application**: `MindMapService` (Use Cases including bulk operations), `HistoryManager` (History Management).
+- **Application**: `MindMapService` (Use Cases including bulk operations), `HistoryService` / `HistoryManager` (Bounded undo/redo history management, defaulting to `100` states and configurable via `KakidashOptions.maxHistorySize`).
 
 #### Theme Feature (`src/features/theme`)
 Functionality related to styling and theme management.
@@ -220,7 +220,7 @@ Common components referenced by all features.
 ### 3.3 Presentation Layer (`src/presentation`)
 
 Integrates features and provides the user interface.
-- **MindMapController**: Main controller orchestrating features. Manages selection state (single/multi) and delegates specialized functionalities to the following services:
+- **MindMapController**: Main controller orchestrating features. Manages selection state (single/multi), holds and reuses a `LayoutEngine` instance across renders, and delegates specialized functionalities to the following services:
   - **ThemeService**: Extracts logic for layout themes, global styling overrides, and persisting current states.
   - **FileIOService**: Extracts export/import features to separate DOM interaction handling (file popups, confirmations).
   - **ViewportService**: Handles viewport control such as zoom, pan, animation loop, and finding the visible node closest to the viewport center from cached layout coordinates.
@@ -236,8 +236,8 @@ Integrates features and provides the user interface.
 - **LayoutEngine**: Calculates layout coordinates (X, Y) and connection paths for each node based on the MindMap tree structure, and generates a `LayoutResult`.
 - **Components**:
   - **SvgRenderer**: Responsible for rendering the mind map using SVG and HTML. It uses layout data calculated by `LayoutEngine`. Implements **Differential Rendering** for high performance:
-    - **DOM Caching**: Uses `nodeElementMap` to cache node DOM elements for O(1) access.
-    - **Delta Updates**: Separates full re-renders from selection updates. Selection changes only modify the styles/attributes of affected elements without rebuilding the DOM.
+    - **DOM & SVG Caching**: Uses `nodeElementMap`, `nodeRenderCache`, `toggleButtonMap`, and `connectionElementMap` to cache node DOM elements, fold toggle buttons, and SVG `<path>` elements for O(1) lookup and reuse.
+    - **Delta Updates**: `renderFromLayout()` updates node positions, content, styles, fold buttons, and connection paths in place while pruning only removed or folded elements; selection changes (`updateSelection()`) only modify the styles/attributes of affected elements without layout recalculation.
   - **CommandPalette**: Command user interface.
   - **ModalNotificationHandler**: Built-in non-blocking confirmation modal and toast notification UI implementing `NotificationHandler`.
 

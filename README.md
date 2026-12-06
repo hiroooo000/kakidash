@@ -203,6 +203,7 @@ All values accept standard CSS strings.
   - `options.fileHandler`: Optional handler to override browser file import/export APIs.
   - `options.notificationHandler`: Optional handler (`{ notify?, confirm? }`) to override built-in non-blocking toast notifications and confirmation modals.
   - `options.disabledCommandPaletteFeatures`: Features to disable in the command palette ('search' | 'icon' | 'import' | 'export').
+  - `options.maxHistorySize`: Maximum number of undo/redo history states to retain (Default: `100`, `0` to disable undo history).
 - **`kakidash.addNode(parentId, topic)`**: Adds a new child node to the specified parent node.
 - **`kakidash.getData()`**: Retrieves current mindmap data as a JSON object.
 - **`kakidash.loadData(data)`**: Loads JSON data and renders the mindmap. Supports legacy format with embedded images.
