@@ -223,9 +223,9 @@ Integrates features and provides the user interface.
 - **MindMapController**: Main controller orchestrating features. Manages selection state (single/multi) and delegates specialized functionalities to the following services:
   - **ThemeService**: Extracts logic for layout themes, global styling overrides, and persisting current states.
   - **FileIOService**: Extracts export/import features to separate DOM interaction handling (file popups, confirmations).
-  - **ViewportService**: Handles viewport control such as zoom, pan, and animation loop.
+  - **ViewportService**: Handles viewport control such as zoom, pan, animation loop, and finding the visible node closest to the viewport center from cached layout coordinates.
   - **NavigationService**: Handles navigation logic between nodes based on direction.
-- **ViewportService**: Handles viewport control such as zoom, pan, and animation loop.
+- **ViewportService**: Handles viewport control such as zoom, pan, animation loop, and finding the visible node closest to the viewport center from cached layout coordinates.
 - **NavigationService**: Handles navigation logic between nodes based on direction.
 - **ImageStore**: Component that manages original high-resolution image data in memory. Separates binary data from the model to prevent JSON bloat.
 - **ImageProcessingService**: Handles client-side image resizing and thumbnail generation.

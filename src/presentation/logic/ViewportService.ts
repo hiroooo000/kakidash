@@ -1,4 +1,5 @@
 import { Renderer } from '../../presentation/components/Renderer';
+import type { NodeLayout } from '../layout/LayoutTypes';
 
 /**
  * Manages viewport state (pan, zoom, scale) and animation.
@@ -90,6 +91,41 @@ export class ViewportService {
   /** Apply current transform to the renderer */
   applyTransform(): void {
     this.renderer.updateTransform(this.panX, this.panY, this.scale);
+  }
+
+  /**
+   * Finds the ID of the laid-out node whose center is closest to the viewport center.
+   * Uses cached layout coordinates and current viewport transform without reading DOM bounds.
+   *
+   * @param nodes Visible node layouts from the most recent layout calculation.
+   * @returns The closest node ID, or `null` when no nodes are present.
+   */
+  findClosestNodeToCenter(nodes: readonly NodeLayout[]): string | null {
+    if (nodes.length === 0) return null;
+
+    const scale = this.scale || 1;
+    const centerX = (this.renderer.container.clientWidth / 2 - this.targetPanX) / scale;
+    const centerY = (this.renderer.container.clientHeight / 2 - this.targetPanY) / scale;
+
+    let closestId: string | null = null;
+    let minDistanceSq = Infinity;
+
+    for (const node of nodes) {
+      let nodeCenterX = node.x;
+      if (!node.isRoot) {
+        nodeCenterX = node.direction === 'left' ? node.x - node.width / 2 : node.x + node.width / 2;
+      }
+      const dx = nodeCenterX - centerX;
+      const dy = node.y - centerY;
+      const distanceSq = dx * dx + dy * dy;
+
+      if (distanceSq < minDistanceSq) {
+        minDistanceSq = distanceSq;
+        closestId = node.nodeId;
+      }
+    }
+
+    return closestId;
   }
 
   /**
